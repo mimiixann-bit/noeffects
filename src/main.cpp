@@ -15,7 +15,10 @@
 #include <Geode/modify/CCTintTo.hpp>
 #include <Geode/modify/CCTintBy.hpp>
 #include <Geode/modify/CCLightning.hpp>
-#include <Geode/modify/CCActionManager.hpp>
+#include <Geode/modify/CCMoveBy.hpp>
+#include <Geode/modify/CCJumpBy.hpp>
+#include <Geode/modify/CCBezierBy.hpp>
+#include <Geode/modify/CCOrbitCamera.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/GJEffectManager.hpp>
@@ -32,7 +35,6 @@ using namespace geode::prelude;
 struct Option { char const* key; char const* name; int tab; };
 
 static Option const OPTIONS[] = {
-    {"all-effects", "GLOBAL: Semua Efek Mati", 0},
     {"glow", "Glow Objek Mati", 0},
     {"pulse", "Pulse Mati", 0},
     {"color", "Ubah Warna Mati", 0},
@@ -46,7 +48,9 @@ static Option const OPTIONS[] = {
     {"shine", "Kilau Objek Mati", 0},
     {"portal", "Efek Portal Mati", 0},
     {"complete", "Efek Tamat Mati", 0},
-    {"all-animations", "GLOBAL: Semua Animasi Mati", 1},
+    {"triggers", "Semua Trigger Level Mati", 0},
+    {"player-freeze", "Freeze Player 0 Derajat", 1},
+    {"object-rotation", "Rotasi Objek Level Mati", 1},
     {"shake", "Guncangan Mati", 1},
     {"button", "Animasi Tombol Mati", 1},
     {"rotation", "Putaran Mati", 1},
@@ -55,26 +59,16 @@ static Option const OPTIONS[] = {
     {"fade", "Fade / Opasitas Mati", 1},
     {"scale", "Animasi Skala Mati", 1},
     {"tint", "Animasi Tint / Warna Mati", 1},
+    {"move", "Gerak Cocos Mati", 1},
+    {"jump", "Animasi Lompatan Mati", 1},
+    {"path", "Animasi Jalur Mati", 1},
+    {"orbit", "Orbit Kamera Mati", 1},
 };
-
-static bool isAnimationOption(char const* key) {
-    return std::strcmp(key, "all-animations") == 0 ||
-        std::strcmp(key, "shake") == 0 ||
-        std::strcmp(key, "button") == 0 ||
-        std::strcmp(key, "rotation") == 0 ||
-        std::strcmp(key, "frame") == 0 ||
-        std::strcmp(key, "blink") == 0 ||
-        std::strcmp(key, "fade") == 0 ||
-        std::strcmp(key, "scale") == 0 ||
-        std::strcmp(key, "tint") == 0;
-}
 
 static bool off(char const* key) {
     // Full-screen flashes can freeze on screen when the game is paused.
     bool defaultOff = std::strcmp(key, "flash") == 0;
-    char const* master = isAnimationOption(key) ? "all-animations" : "all-effects";
-    return Mod::get()->getSavedValue<bool>(master, false) ||
-        Mod::get()->getSavedValue<bool>(key, defaultOff);
+    return Mod::get()->getSavedValue<bool>(key, defaultOff);
 }
 
 class FxPopup : public Popup {
@@ -316,6 +310,10 @@ class $modify(GJBaseGameLayer) {
 };
 
 class $modify(PlayerObject) {
+    void update(float dt) override {
+        PlayerObject::update(dt);
+        if (off("player-freeze")) this->setRotation(0.f);
+    }
     void playDeathEffect() { if (!off("death")) PlayerObject::playDeathEffect(); }
     void playSpawnEffect() { if (!off("death")) PlayerObject::playSpawnEffect(); }
     void playCompleteEffect(bool noEffects, bool instant) {
@@ -339,6 +337,24 @@ class $modify(PlayLayer) {
 };
 
 class $modify(GameObject) {
+    struct Fields {
+        bool hasFrozenRotation = false;
+        float frozenRotation = 0.f;
+    };
+
+    void setRotation(float rotation) override {
+        if (!off("object-rotation")) {
+            m_fields->hasFrozenRotation = false;
+            GameObject::setRotation(rotation);
+            return;
+        }
+        if (!m_fields->hasFrozenRotation) {
+            m_fields->frozenRotation = rotation;
+            m_fields->hasFrozenRotation = true;
+        }
+        GameObject::setRotation(m_fields->frozenRotation);
+    }
+
     void playShineEffect() {
         if (!off("shine")) GameObject::playShineEffect();
     }
@@ -381,6 +397,22 @@ class $modify(CCRotateTo) {
     void update(float t) { if (!off("rotation")) CCRotateTo::update(t); }
 };
 
+class $modify(CCMoveBy) {
+    void update(float t) { if (!off("move")) CCMoveBy::update(t); }
+};
+
+class $modify(CCJumpBy) {
+    void update(float t) { if (!off("jump")) CCJumpBy::update(t); }
+};
+
+class $modify(CCBezierBy) {
+    void update(float t) { if (!off("path")) CCBezierBy::update(t); }
+};
+
+class $modify(CCOrbitCamera) {
+    void update(float t) { if (!off("orbit")) CCOrbitCamera::update(t); }
+};
+
 class $modify(CCFadeTo) {
     void update(float t) { if (!off("fade")) CCFadeTo::update(t); }
 };
@@ -416,19 +448,12 @@ class $modify(GJEffectManager) {
 // trigger warna dan pulse tidak dijalankan
 class $modify(EffectGameObject) {
     void triggerObject(GJBaseGameLayer* layer, int uniqueID, std::vector<int> const* remapKeys) {
-        // Global master intentionally blocks every effect/gameplay trigger.
-        if (off("all-effects")) return;
+        // This list item intentionally blocks every EffectGameObject trigger.
+        if (off("triggers")) return;
         static std::set<int> const colorIDs = {29, 30, 104, 105, 221, 717, 718, 743, 744, 899, 900, 915};
         if (off("color") && colorIDs.count(m_objectID)) return;
         if (off("pulse") && m_objectID == 1006) return;
         EffectGameObject::triggerObject(layer, uniqueID, remapKeys);
-    }
-};
-
-// Global master intentionally stops every Cocos action, including callbacks.
-class $modify(CCActionManager) {
-    void update(float dt) {
-        if (!off("all-animations")) CCActionManager::update(dt);
     }
 };
 
