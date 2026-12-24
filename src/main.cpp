@@ -1,7 +1,9 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/loader/SettingV3.hpp>
-#include <Geode/modify/MenuLayer.hpp>
+#include <Geode/modify/UILayer.hpp>
+#include <Geode/modify/CCRotateBy.hpp>
+#include <Geode/modify/CCAnimate.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/CCMotionStreak.hpp>
@@ -25,6 +27,8 @@ static Option const OPTIONS[] = {
     {"shake", "Matikan Guncangan", 1},
     {"transition", "Matikan Transisi", 1},
     {"button", "Matikan Animasi Tombol", 1},
+    {"rotate", "Matikan Putaran", 1},
+    {"frames", "Matikan Animasi Frame", 1},
 };
 
 static bool off(char const* key) {
@@ -32,75 +36,129 @@ static bool off(char const* key) {
 }
 
 class FxPopup : public Popup {
-    CCNode* m_content = nullptr;
-    int m_tab = 0;
+    CCNode* m_tabs[2] = {};
+    CCLayerColor* m_tabBg[2] = {};
+    CCNode* m_marks[std::size(OPTIONS)] = {};
+    bool m_dragging = false;
 
-    bool init() {
-        if (!Popup::init(270.f, 270.f, "square02_001.png")) return false;
-        this->setTitle("fuckyyorname utils");
-
-        char const* tabs[] = {"Efek", "Animasi"};
-        for (int i = 0; i < 2; i++) {
-            auto spr = ButtonSprite::create(tabs[i]);
-            spr->setScale(.55f);
-            auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(FxPopup::onTab));
-            btn->setTag(i);
-            m_buttonMenu->addChildAtPosition(btn, Anchor::Top, ccp(-45.f + i * 90.f, -48.f));
-        }
-        auto allSpr = ButtonSprite::create("Semua ON/OFF");
-        allSpr->setScale(.55f);
-        auto all = CCMenuItemSpriteExtra::create(allSpr, this, menu_selector(FxPopup::onAll));
-        m_buttonMenu->addChildAtPosition(all, Anchor::Bottom, ccp(0.f, 24.f));
-
-        m_content = CCNode::create();
-        m_mainLayer->addChild(m_content);
-        this->rebuild();
+    // geser panel lewat bar judul
+    bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
+        auto p = m_mainLayer->convertToNodeSpace(touch->getLocation());
+        m_dragging = p.x >= 0.f && p.x <= W && p.y >= H - 22.f && p.y <= H;
+        Popup::ccTouchBegan(touch, event);
         return true;
     }
 
-    void rebuild() {
-        m_content->removeAllChildren();
-        auto menu = CCMenu::create();
-        menu->setPosition({0.f, 0.f});
-        m_content->addChild(menu);
+    void ccTouchMoved(CCTouch* touch, CCEvent*) override {
+        if (!m_dragging) return;
+        m_mainLayer->setPosition(m_mainLayer->getPosition() + touch->getDelta());
+    }
 
-        float y = 190.f;
-        int index = 0;
-        for (auto const& opt : OPTIONS) {
-            int i = index++;
-            if (opt.tab != m_tab) continue;
-            auto box = CCMenuItemToggler::createWithStandardSprites(
-                this, menu_selector(FxPopup::onToggle), .6f);
-            box->setTag(i);
-            box->toggle(off(opt.key));
-            box->setPosition({35.f, y});
-            menu->addChild(box);
+    static constexpr float W = 190.f;
+    static constexpr float H = 190.f;
 
-            auto label = CCLabelBMFont::create(opt.name, "bigFont.fnt");
-            label->setAnchorPoint({0.f, .5f});
-            label->setScale(.38f);
-            label->setPosition({55.f, y});
-            m_content->addChild(label);
-            y -= 30.f;
+    static CCLayerColor* rect(float w, float h, ccColor3B c) {
+        return CCLayerColor::create({c.r, c.g, c.b, 245}, w, h);
+    }
+
+    static CCLabelBMFont* text(char const* str, float x, float y, float anchorX) {
+        auto label = CCLabelBMFont::create(str, "bigFont.fnt");
+        label->setScale(.3f);
+        label->setAnchorPoint({anchorX, .5f});
+        label->setPosition({x, y});
+        return label;
+    }
+
+    bool init() {
+        if (!Popup::init(W, H, "square02_001.png")) return false;
+        this->setOpacity(0);
+        m_bgSprite->setVisible(false);
+        m_closeBtn->setPosition({W - 11.f, H - 11.f});
+        m_closeBtn->setScale(.4f);
+
+        m_mainLayer->addChild(rect(W, H, {24, 24, 24}), -2);
+        auto bar = rect(W, 22.f, {38, 38, 38});
+        bar->setPosition({0.f, H - 22.f});
+        m_mainLayer->addChild(bar, -1);
+        m_mainLayer->addChild(text("fuckyyorname utils", W / 2, H - 11.f, .5f));
+
+        auto tabMenu = CCMenu::create();
+        tabMenu->setPosition({0.f, 0.f});
+        m_mainLayer->addChild(tabMenu);
+        char const* names[] = {"Efek", "Animasi"};
+        for (int t = 0; t < 2; t++) {
+            auto face = rect(60.f, 17.f, {60, 60, 60});
+            face->addChild(text(names[t], 30.f, 8.5f, .5f));
+            m_tabBg[t] = face;
+            auto btn = CCMenuItemSpriteExtra::create(face, this, menu_selector(FxPopup::onTab));
+            btn->setTag(t);
+            btn->setPosition({37.f + t * 63.f, H - 34.f});
+            tabMenu->addChild(btn);
+
+            auto menu = CCMenu::create();
+            menu->setPosition({0.f, 0.f});
+            m_mainLayer->addChild(menu);
+            m_tabs[t] = menu;
+        }
+
+        float y[2] = {H - 54.f, H - 54.f};
+        for (int i = 0; i < static_cast<int>(std::size(OPTIONS)); i++) {
+            auto const& opt = OPTIONS[i];
+            // satu baris: kotak centang + nama, seluruh baris bisa diklik
+            auto row = CCNode::create();
+            row->setContentSize({W - 14.f, 19.f});
+            auto box = rect(15.f, 15.f, {52, 52, 52});
+            box->setPosition({0.f, 2.f});
+            auto mark = rect(9.f, 9.f, {201, 243, 91});
+            mark->setPosition({3.f, 3.f});
+            mark->setVisible(off(opt.key));
+            box->addChild(mark);
+            m_marks[i] = mark;
+            row->addChild(box);
+            row->addChild(text(opt.name, 21.f, 9.5f, 0.f));
+
+            auto btn = CCMenuItemSpriteExtra::create(row, this, menu_selector(FxPopup::onToggle));
+            btn->setTag(i);
+            btn->setPosition({W / 2, y[opt.tab]});
+            m_tabs[opt.tab]->addChild(btn);
+            y[opt.tab] -= 22.f;
+        }
+
+        auto allFace = rect(W - 16.f, 17.f, {60, 60, 60});
+        allFace->addChild(text("Semua ON/OFF", (W - 16.f) / 2, 8.5f, .5f));
+        auto all = CCMenuItemSpriteExtra::create(allFace, this, menu_selector(FxPopup::onAll));
+        all->setPosition({W / 2, 15.f});
+        tabMenu->addChild(all);
+
+        this->showTab(0);
+        return true;
+    }
+
+    void showTab(int tab) {
+        for (int t = 0; t < 2; t++) {
+            m_tabs[t]->setVisible(t == tab);
+            m_tabBg[t]->setOpacity(t == tab ? 255 : 90);
         }
     }
 
     void onTab(CCObject* sender) {
-        m_tab = static_cast<CCNode*>(sender)->getTag();
-        this->rebuild();
+        this->showTab(static_cast<CCNode*>(sender)->getTag());
     }
 
     void onToggle(CCObject* sender) {
-        auto box = static_cast<CCMenuItemToggler*>(sender);
-        // dipanggil sebelum status centang berubah
-        Mod::get()->setSavedValue<bool>(OPTIONS[box->getTag()].key, !box->isToggled());
+        int i = static_cast<CCNode*>(sender)->getTag();
+        bool value = !off(OPTIONS[i].key);
+        Mod::get()->setSavedValue<bool>(OPTIONS[i].key, value);
+        m_marks[i]->setVisible(value);
     }
 
     void onAll(CCObject*) {
         bool allOn = true;
         for (auto const& opt : OPTIONS) allOn = allOn && off(opt.key);
-        for (auto const& opt : OPTIONS) Mod::get()->setSavedValue<bool>(opt.key, !allOn);
-        this->rebuild();
+        for (int i = 0; i < static_cast<int>(std::size(OPTIONS)); i++) {
+            Mod::get()->setSavedValue<bool>(OPTIONS[i].key, !allOn);
+            m_marks[i]->setVisible(!allOn);
+        }
     }
 
 public:
@@ -117,47 +175,52 @@ public:
     }
 };
 
-// tekan F untuk buka/tutup panel
+static void toggleMenu() {
+    auto scene = CCDirector::get()->getRunningScene();
+    if (!scene) return;
+    if (auto old = scene->getChildByID("fx-popup"_spr)) {
+        static_cast<FxPopup*>(old)->closeMenu();
+        return;
+    }
+    auto popup = FxPopup::create();
+    popup->setID("fx-popup"_spr);
+    popup->show();
+}
+
+static CCMenu* logoButton(CCObject* target, SEL_MenuHandler handler) {
+    auto spr = CCSprite::create("utils-icon.png"_spr);
+    spr->setScale(34.f / spr->getContentWidth());
+    auto menu = CCMenu::createWithItem(CCMenuItemSpriteExtra::create(spr, target, handler));
+    menu->setPosition({28.f, CCDirector::get()->getWinSize().height - 60.f});
+    return menu;
+}
+
+// F hanya berfungsi di dalam level
 $on_mod(Loaded) {
     listenForKeybindSettingPresses("open-menu", [](Keybind const&, bool down, bool repeat, double) {
-        if (!down || repeat) return;
-        auto scene = CCDirector::get()->getRunningScene();
-        if (!scene) return;
-        if (auto old = scene->getChildByID("fx-popup"_spr)) {
-            static_cast<FxPopup*>(old)->closeMenu();
-            return;
-        }
-        auto popup = FxPopup::create();
-        popup->setID("fx-popup"_spr);
-        popup->show();
+        if (down && !repeat && PlayLayer::get()) toggleMenu();
     });
 }
 
-class $modify(FxMenuLayer, MenuLayer) {
-    bool init() {
-        if (!MenuLayer::init()) return false;
-        auto spr = ButtonSprite::create("Utils");
-        spr->setScale(.6f);
-        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(FxMenuLayer::onUtils));
-        auto menu = CCMenu::createWithItem(btn);
-        menu->setPosition({45.f, CCDirector::get()->getWinSize().height - 60.f});
-        this->addChild(menu, 100);
+// logo saat level berjalan
+class $modify(FxUILayer, UILayer) {
+    bool init(GJBaseGameLayer* layer) {
+        if (!UILayer::init(layer)) return false;
+        if (typeinfo_cast<PlayLayer*>(layer)) {
+            this->addChild(logoButton(this, menu_selector(FxUILayer::onUtils)), 100);
+        }
         return true;
     }
-    void onUtils(CCObject*) { FxPopup::create()->show(); }
+    void onUtils(CCObject*) { toggleMenu(); }
 };
 
+// logo saat pause
 class $modify(FxPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-        auto spr = ButtonSprite::create("Utils");
-        spr->setScale(.6f);
-        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(FxPauseLayer::onUtils));
-        auto menu = CCMenu::createWithItem(btn);
-        menu->setPosition({45.f, CCDirector::get()->getWinSize().height - 60.f});
-        this->addChild(menu, 100);
+        this->addChild(logoButton(this, menu_selector(FxPauseLayer::onUtils)), 100);
     }
-    void onUtils(CCObject*) { FxPopup::create()->show(); }
+    void onUtils(CCObject*) { toggleMenu(); }
 };
 
 class $modify(CCParticleSystemQuad) {
@@ -205,4 +268,14 @@ class $modify(CCMenuItemSpriteExtra) {
         if (off("button")) CCMenuItemSprite::unselected();
         else CCMenuItemSpriteExtra::unselected();
     }
+};
+
+// putaran (gergaji, rotasi cube, dan putaran lain yang memakai CCRotateBy)
+class $modify(CCRotateBy) {
+    void update(float t) { if (!off("rotate")) CCRotateBy::update(t); }
+};
+
+// animasi ganti-frame
+class $modify(CCAnimate) {
+    void update(float t) { if (!off("frames")) CCAnimate::update(t); }
 };

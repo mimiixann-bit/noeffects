@@ -6,7 +6,7 @@
   },
   "id": "myname.no-effects",
   "name": "No Effects",
-  "version": "v1.3.0",
+  "version": "v1.5.0",
   "developer": "myname",
   "description": "Mematikan partikel, guncangan, trail, efek lingkaran, dan transisi.",
   "settings": {
@@ -15,5 +15,10 @@
       "name": "Buka fuckyyorname utils",
       "default": "F"
     }
+  },
+  "resources": {
+    "files": [
+      "resources/*.png"
+    ]
   }
 }
