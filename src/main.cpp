@@ -7,10 +7,12 @@
 #include <Geode/modify/CCMotionStreak.hpp>
 #include <Geode/modify/CCCircleWave.hpp>
 #include <Geode/modify/CCBlink.hpp>
+#include <Geode/modify/CCAnimate.hpp>
+#include <Geode/modify/CCRotateBy.hpp>
+#include <Geode/modify/CCRotateTo.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJEffectManager.hpp>
 #include <Geode/modify/EffectGameObject.hpp>
-#include <Geode/modify/ShaderLayer.hpp>
 #include <set>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayerObject.hpp>
@@ -33,6 +35,8 @@ static Option const OPTIONS[] = {
     {"death", "Efek Mati/Spawn Off", 0},
     {"shake", "Guncangan Mati", 1},
     {"button", "Animasi Tombol Mati", 1},
+    {"rotation", "Putaran Mati", 1},
+    {"frame", "Animasi Frame Mati", 1},
     {"blink", "Kedipan Mati", 1},
 };
 
@@ -256,6 +260,13 @@ class $modify(GJBaseGameLayer) {
     void shakeCamera(float a, float b, float c) {
         if (!off("shake")) GJBaseGameLayer::shakeCamera(a, b, c);
     }
+
+    // Stop shader commands before they reach ShaderLayer. Keeping the normal
+    // ShaderLayer::visit path avoids the blank/white pause screen.
+    void triggerShaderCommand(ShaderGameObject* object) {
+        if (off("shader")) return;
+        GJBaseGameLayer::triggerShaderCommand(object);
+    }
 };
 
 class $modify(PlayerObject) {
@@ -278,7 +289,26 @@ class $modify(CCMenuItemSpriteExtra) {
 
 // kedipan
 class $modify(CCBlink) {
-    void update(float t) { if (!off("blink")) CCBlink::update(t); }
+    void update(float t) {
+        if (!off("blink")) {
+            CCBlink::update(t);
+            return;
+        }
+        if (auto target = this->getTarget()) target->setVisible(true);
+    }
+};
+
+// frame animations and rotation actions keep their current frame/angle while off
+class $modify(CCAnimate) {
+    void update(float t) { if (!off("frame")) CCAnimate::update(t); }
+};
+
+class $modify(CCRotateBy) {
+    void update(float t) { if (!off("rotation")) CCRotateBy::update(t); }
+};
+
+class $modify(CCRotateTo) {
+    void update(float t) { if (!off("rotation")) CCRotateTo::update(t); }
 };
 
 // glow objek, berlaku saat level dimuat ulang
@@ -307,10 +337,3 @@ class $modify(EffectGameObject) {
     }
 };
 
-// shader: gambar layer tanpa efek shader
-class $modify(ShaderLayer) {
-    void visit() {
-        if (off("shader")) CCNode::visit();
-        else ShaderLayer::visit();
-    }
-};
