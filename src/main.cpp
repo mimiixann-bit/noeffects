@@ -26,6 +26,7 @@ using namespace geode::prelude;
 struct Option { char const* key; char const* name; int tab; };
 
 static Option const OPTIONS[] = {
+    {"all-effects", "Semua Efek Mod Mati", 0},
     {"glow", "Glow Objek Mati", 0},
     {"pulse", "Pulse Mati", 0},
     {"color", "Ubah Warna Mati", 0},
@@ -37,6 +38,9 @@ static Option const OPTIONS[] = {
     {"death", "Efek Mati/Spawn Off", 0},
     {"flash", "Kilat / Flash Mati", 0},
     {"shine", "Kilau Objek Mati", 0},
+    {"portal", "Efek Portal Mati", 0},
+    {"complete", "Efek Tamat Mati", 0},
+    {"all-animations", "Semua Animasi Mod Mati", 1},
     {"shake", "Guncangan Mati", 1},
     {"button", "Animasi Tombol Mati", 1},
     {"rotation", "Putaran Mati", 1},
@@ -44,15 +48,26 @@ static Option const OPTIONS[] = {
     {"blink", "Kedipan Mati", 1},
 };
 
+static bool isAnimationOption(char const* key) {
+    return std::strcmp(key, "all-animations") == 0 ||
+        std::strcmp(key, "shake") == 0 ||
+        std::strcmp(key, "button") == 0 ||
+        std::strcmp(key, "rotation") == 0 ||
+        std::strcmp(key, "frame") == 0 ||
+        std::strcmp(key, "blink") == 0;
+}
+
 static bool off(char const* key) {
     // Full-screen flashes can freeze on screen when the game is paused.
     bool defaultOff = std::strcmp(key, "flash") == 0;
-    return Mod::get()->getSavedValue<bool>(key, defaultOff);
+    char const* master = isAnimationOption(key) ? "all-animations" : "all-effects";
+    return Mod::get()->getSavedValue<bool>(master, false) ||
+        Mod::get()->getSavedValue<bool>(key, defaultOff);
 }
 
 class FxPopup : public Popup {
     static constexpr float W = 150.f;
-    static constexpr float H = 225.f;
+    static constexpr float H = 270.f;
 
     CCNode* m_tabs[2] = {};
     CCLayerColor* m_tabBg[2] = {};
@@ -83,7 +98,7 @@ class FxPopup : public Popup {
         return btn;
     }
 
-    bool init() {
+    bool init() override {
         if (!Popup::init(W, H, "square02_001.png")) return false;
         this->setOpacity(0);
         m_bgSprite->setVisible(false);
@@ -153,7 +168,7 @@ class FxPopup : public Popup {
         int i = static_cast<CCNode*>(sender)->getTag();
         bool value = !off(OPTIONS[i].key);
         Mod::get()->setSavedValue<bool>(OPTIONS[i].key, value);
-        m_marks[i]->setVisible(value);
+        m_marks[i]->setVisible(off(OPTIONS[i].key));
     }
 
     // klik di luar panel = tutup, bar judul = geser
@@ -275,7 +290,7 @@ class $modify(GJBaseGameLayer) {
     }
 
     void lightningFlash(cocos2d::CCPoint from, cocos2d::CCPoint to,
-                        cocos2d::ccColor3B* color, float lineWidth,
+                        cocos2d::ccColor3B color, float lineWidth,
                         float duration, int displacement, bool flash,
                         float opacity) {
         if (off("flash")) return;
@@ -287,6 +302,23 @@ class $modify(GJBaseGameLayer) {
 class $modify(PlayerObject) {
     void playDeathEffect() { if (!off("death")) PlayerObject::playDeathEffect(); }
     void playSpawnEffect() { if (!off("death")) PlayerObject::playSpawnEffect(); }
+    void playCompleteEffect(bool noEffects, bool instant) {
+        if (!off("complete")) PlayerObject::playCompleteEffect(noEffects, instant);
+    }
+    void playSpiderDashEffect(cocos2d::CCPoint from, cocos2d::CCPoint to) {
+        if (!off("portal")) PlayerObject::playSpiderDashEffect(from, to);
+    }
+    void spawnCircle() { if (!off("portal")) PlayerObject::spawnCircle(); }
+    void spawnCircle2() { if (!off("portal")) PlayerObject::spawnCircle2(); }
+    void spawnPortalCircle(cocos2d::ccColor3B color, float startRadius) {
+        if (!off("portal")) PlayerObject::spawnPortalCircle(color, startRadius);
+    }
+};
+
+class $modify(PlayLayer) {
+    void spawnFirework() {
+        if (!off("complete")) PlayLayer::spawnFirework();
+    }
 };
 
 class $modify(GameObject) {
