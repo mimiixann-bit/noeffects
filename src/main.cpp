@@ -10,6 +10,11 @@
 #include <Geode/modify/CCAnimate.hpp>
 #include <Geode/modify/CCRotateBy.hpp>
 #include <Geode/modify/CCRotateTo.hpp>
+#include <Geode/modify/CCFadeTo.hpp>
+#include <Geode/modify/CCScaleTo.hpp>
+#include <Geode/modify/CCTintTo.hpp>
+#include <Geode/modify/CCTintBy.hpp>
+#include <Geode/modify/CCLightning.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/GJEffectManager.hpp>
@@ -46,6 +51,9 @@ static Option const OPTIONS[] = {
     {"rotation", "Putaran Mati", 1},
     {"frame", "Animasi Frame Mati", 1},
     {"blink", "Kedipan Mati", 1},
+    {"fade", "Fade / Opasitas Mati", 1},
+    {"scale", "Animasi Skala Mati", 1},
+    {"tint", "Animasi Tint / Warna Mati", 1},
 };
 
 static bool isAnimationOption(char const* key) {
@@ -54,7 +62,10 @@ static bool isAnimationOption(char const* key) {
         std::strcmp(key, "button") == 0 ||
         std::strcmp(key, "rotation") == 0 ||
         std::strcmp(key, "frame") == 0 ||
-        std::strcmp(key, "blink") == 0;
+        std::strcmp(key, "blink") == 0 ||
+        std::strcmp(key, "fade") == 0 ||
+        std::strcmp(key, "scale") == 0 ||
+        std::strcmp(key, "tint") == 0;
 }
 
 static bool off(char const* key) {
@@ -276,6 +287,10 @@ class $modify(CCCircleWave) {
     void draw() { if (!off("circle") && !off("portal")) CCCircleWave::draw(); }
 };
 
+class $modify(CCLightning) {
+    void draw() { if (!off("flash")) CCLightning::draw(); }
+};
+
 
 class $modify(GJBaseGameLayer) {
     void shakeCamera(float a, float b, float c) {
@@ -363,6 +378,22 @@ class $modify(CCRotateBy) {
 
 class $modify(CCRotateTo) {
     void update(float t) { if (!off("rotation")) CCRotateTo::update(t); }
+};
+
+class $modify(CCFadeTo) {
+    void update(float t) { if (!off("fade")) CCFadeTo::update(t); }
+};
+
+class $modify(CCScaleTo) {
+    void update(float t) { if (!off("scale")) CCScaleTo::update(t); }
+};
+
+class $modify(CCTintTo) {
+    void update(float t) { if (!off("tint")) CCTintTo::update(t); }
+};
+
+class $modify(CCTintBy) {
+    void update(float t) { if (!off("tint")) CCTintBy::update(t); }
 };
 
 // glow objek, berlaku saat level dimuat ulang
