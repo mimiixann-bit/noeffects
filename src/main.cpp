@@ -1,6 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
+#include <Geode/ui/ScrollLayer.hpp>
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
@@ -11,21 +12,47 @@
 #include <Geode/modify/CCRotateBy.hpp>
 #include <Geode/modify/CCRotateTo.hpp>
 #include <Geode/modify/CCFadeTo.hpp>
+#include <Geode/modify/CCFadeIn.hpp>
+#include <Geode/modify/CCFadeOut.hpp>
 #include <Geode/modify/CCScaleTo.hpp>
+#include <Geode/modify/CCScaleBy.hpp>
+#include <Geode/modify/CCSkewTo.hpp>
+#include <Geode/modify/CCSkewBy.hpp>
+#include <Geode/modify/CCFlipX.hpp>
+#include <Geode/modify/CCFlipY.hpp>
+#include <Geode/modify/CCFlipX3D.hpp>
+#include <Geode/modify/CCFlipY3D.hpp>
+#include <Geode/modify/CCWaves3D.hpp>
+#include <Geode/modify/CCShaky3D.hpp>
+#include <Geode/modify/CCLens3D.hpp>
+#include <Geode/modify/CCRipple3D.hpp>
+#include <Geode/modify/CCLiquid.hpp>
+#include <Geode/modify/CCWaves.hpp>
+#include <Geode/modify/CCTwirl.hpp>
+#include <Geode/modify/CCPageTurn3D.hpp>
+#include <Geode/modify/CCShakyTiles3D.hpp>
+#include <Geode/modify/CCWavesTiles3D.hpp>
+#include <Geode/modify/CCFadeOutTRTiles.hpp>
+#include <Geode/modify/CCFadeOutBLTiles.hpp>
+#include <Geode/modify/CCFadeOutUpTiles.hpp>
+#include <Geode/modify/CCFadeOutDownTiles.hpp>
 #include <Geode/modify/CCTintTo.hpp>
 #include <Geode/modify/CCTintBy.hpp>
 #include <Geode/modify/CCLightning.hpp>
+#include <Geode/modify/CCLightFlash.hpp>
 #include <Geode/modify/CCMoveBy.hpp>
 #include <Geode/modify/CCJumpBy.hpp>
 #include <Geode/modify/CCBezierBy.hpp>
 #include <Geode/modify/CCOrbitCamera.hpp>
+#include <Geode/modify/CCFollow.hpp>
+#include <Geode/modify/CCSprite.hpp>
 #include <Geode/modify/CCNode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/GJEffectManager.hpp>
 #include <Geode/modify/EffectGameObject.hpp>
-#include <algorithm>
 #include <set>
+#include <algorithm>
 #include <cstring>
 #include <unordered_map>
 #include <Geode/modify/GJBaseGameLayer.hpp>
@@ -52,22 +79,87 @@ static Option const OPTIONS[] = {
     {"portal", "Efek Portal Mati", 0},
     {"complete", "Efek Tamat Mati", 0},
     {"triggers", "Semua Trigger Level Mati", 0},
-    {"player-freeze", "Freeze Player 0 Derajat", 1},
-    {"player-freeze-current", "Freeze Arah Player Saat Ini", 1},
-    {"object-motion", "Gerak Semua Objek Level Mati", 1},
-    {"object-rotation", "Rotasi Objek Level Mati", 1},
-    {"shake", "Guncangan Mati", 1},
+    {"light-flash", "CCLightFlash Mati", 0},
+    {"shake", "Guncangan Kamera Mati", 1},
     {"button", "Animasi Tombol Mati", 1},
-    {"rotation", "Putaran Mati", 1},
-    {"frame", "Animasi Frame Mati", 1},
-    {"blink", "Kedipan Mati", 1},
-    {"fade", "Fade / Opasitas Mati", 1},
-    {"scale", "Animasi Skala Mati", 1},
-    {"tint", "Animasi Tint / Warna Mati", 1},
-    {"move", "Gerak Cocos Mati", 1},
-    {"jump", "Animasi Lompatan Mati", 1},
-    {"path", "Animasi Jalur Mati", 1},
-    {"orbit", "Orbit Kamera Mati", 1},
+    {"rotation", "Semua Putaran Cocos Mati", 1},
+    {"rotate-by", "CCRotateBy Mati", 1},
+    {"rotate-to", "CCRotateTo Mati", 1},
+    {"frame", "CCAnimate Mati", 1},
+    {"blink", "CCBlink Mati", 1},
+    {"fade", "Semua Fade Cocos Mati", 1},
+    {"fade-to", "CCFadeTo Mati", 1},
+    {"fade-in", "CCFadeIn Mati", 1},
+    {"fade-out", "CCFadeOut Mati", 1},
+    {"scale", "Semua Skala Cocos Mati", 1},
+    {"scale-to", "CCScaleTo Mati", 1},
+    {"scale-by", "CCScaleBy Mati", 1},
+    {"tint", "Semua Tint Cocos Mati", 1},
+    {"tint-to", "CCTintTo Mati", 1},
+    {"tint-by", "CCTintBy Mati", 1},
+    {"move", "Semua Gerak Cocos Mati", 1},
+    {"move-by", "CCMoveBy Mati", 1},
+    {"move-to", "CCMoveTo Mati", 1},
+    {"jump", "Semua Jump Cocos Mati", 1},
+    {"jump-by", "CCJumpBy Mati", 1},
+    {"jump-to", "CCJumpTo Mati", 1},
+    {"path", "Semua Jalur Cocos Mati", 1},
+    {"bezier-by", "CCBezierBy Mati", 1},
+    {"bezier-to", "CCBezierTo Mati", 1},
+    {"skew-to", "CCSkewTo Mati", 1},
+    {"skew-by", "CCSkewBy Mati", 1},
+    {"flip-x", "CCFlipX Mati", 1},
+    {"flip-y", "CCFlipY Mati", 1},
+    {"flip-x-3d", "CCFlipX3D Mati", 1},
+    {"flip-y-3d", "CCFlipY3D Mati", 1},
+    {"grid-waves-3d", "CCWaves3D Mati", 1},
+    {"grid-shaky-3d", "CCShaky3D Mati", 1},
+    {"grid-lens-3d", "CCLens3D Mati", 1},
+    {"grid-ripple-3d", "CCRipple3D Mati", 1},
+    {"grid-liquid", "CCLiquid Mati", 1},
+    {"grid-waves", "CCWaves Mati", 1},
+    {"grid-twirl", "CCTwirl Mati", 1},
+    {"grid-page-turn", "CCPageTurn3D Mati", 1},
+    {"grid-shaky-tiles", "CCShakyTiles3D Mati", 1},
+    {"grid-waves-tiles", "CCWavesTiles3D Mati", 1},
+    {"fade-tiles", "CCFadeOut Tiles Mati", 1},
+    {"orbit", "CCOrbitCamera Mati", 1},
+    {"camera-follow-action", "CCFollow Mati", 1},
+    {"area-move", "Area Move Mati", 2},
+    {"area-rotate", "Area Rotate Mati", 2},
+    {"area-scale", "Area Scale Mati", 2},
+    {"area-fade", "Area Fade Mati", 2},
+    {"area-tint", "Area Tint Mati", 2},
+    {"keyframe", "Keyframe Animation Mati", 2},
+    {"camera-trigger", "Camera Trigger Mati", 2},
+    {"gradient-trigger", "Gradient Trigger Mati", 2},
+    {"timewarp", "TimeWarp Trigger Mati", 2},
+    {"follow-trigger", "Follow Trigger Mati", 2},
+    {"advanced-follow", "Advanced Follow Mati", 2},
+    {"player-freeze", "Freeze Player 0 Derajat", 3},
+    {"player-freeze-current", "Freeze Arah Player Saat Ini", 3},
+    {"object-motion", "Gerak Objek Level Mati", 3},
+    {"object-rotation", "Rotasi Objek Level Mati", 3},
+    {"player-cube-frame", "Cube Frame Mati", 3},
+    {"player-ship-frame", "Ship Frame Mati", 3},
+    {"player-ufo-frame", "UFO Frame Mati", 3},
+    {"player-ball-frame", "Ball Frame Mati", 3},
+    {"player-wave-frame", "Wave Frame Mati", 3},
+    {"player-robot-frame", "Robot Frame Mati", 3},
+    {"player-spider-frame", "Spider Frame Mati", 3},
+    {"player-swing-frame", "Swing Frame Mati", 3},
+    {"player-jetpack-frame", "Jetpack Frame Mati", 3},
+    {"player-cube-rotation", "Cube Putaran Mati", 3},
+    {"player-ship-rotation", "Ship Putaran Mati", 3},
+    {"player-ufo-rotation", "UFO Putaran Mati", 3},
+    {"player-ball-rotation", "Ball Putaran Mati", 3},
+    {"player-wave-rotation", "Wave Putaran Mati", 3},
+    {"player-robot-rotation", "Robot Putaran Mati", 3},
+    {"player-spider-rotation", "Spider Putaran Mati", 3},
+    {"player-swing-rotation", "Swing Putaran Mati", 3},
+    {"dash-animation", "Animasi Dash Mati", 3},
+    {"player-scale", "Animasi Skala Player Mati", 3},
+    {"swing-fire", "Efek Api Swing Mati", 3},
 };
 
 static bool off(char const* key) {
@@ -97,9 +189,11 @@ static bool frozenObjectPosition(cocos2d::CCNode* node, cocos2d::CCPoint& positi
 class FxPopup : public Popup {
     static constexpr float W = 150.f;
     static constexpr float H = 300.f;
+    static constexpr int TAB_COUNT = 4;
 
-    CCNode* m_tabs[2] = {};
-    CCLayerColor* m_tabBg[2] = {};
+    geode::ScrollLayer* m_tabs[TAB_COUNT] = {};
+    CCLayerColor* m_tabBg[TAB_COUNT] = {};
+    CCMenu* m_optionMenus[TAB_COUNT] = {};
     CCNode* m_marks[std::size(OPTIONS)] = {};
     bool m_dragging = false;
 
@@ -142,23 +236,37 @@ class FxPopup : public Popup {
         auto tabMenu = CCMenu::create();
         tabMenu->setPosition({0.f, 0.f});
         m_mainLayer->addChild(tabMenu);
-        char const* names[] = {"Efek", "Animasi"};
-        for (int t = 0; t < 2; t++) {
-            auto face = rect(0.f, 0.f, 44.f, 13.f, 55);
+        char const* names[] = {"Efek", "Cocos", "Level", "Player"};
+        float const listHeight = H - 46.f;
+        int optionCounts[TAB_COUNT] = {};
+        for (auto const& option : OPTIONS) ++optionCounts[option.tab];
+
+        for (int t = 0; t < TAB_COUNT; t++) {
+            auto face = rect(0.f, 0.f, 33.f, 13.f, 55);
             m_tabBg[t] = face;
-            auto btn = button(face, 44.f, 13.f, menu_selector(FxPopup::onTab));
-            btn->getNormalImage()->addChild(text(names[t], 22.f, 6.5f, .5f));
+            auto btn = button(face, 33.f, 13.f, menu_selector(FxPopup::onTab));
+            btn->getNormalImage()->addChild(text(names[t], 16.5f, 6.5f, .5f));
             btn->setTag(t);
-            btn->setPosition({26.f + t * 46.f, H - 23.f});
+            btn->setPosition({20.f + t * 36.f, H - 23.f});
             tabMenu->addChild(btn);
 
+            auto list = geode::ScrollLayer::create({W - 12.f, listHeight}, true, true);
+            list->setAnchorPoint({0.f, 0.f});
+            list->setPosition({6.f, 5.f});
+            float const contentHeight = std::max(listHeight, 10.f + optionCounts[t] * 15.f);
+            list->m_contentLayer->setContentSize({W - 12.f, contentHeight});
+
             auto menu = CCMenu::create();
+            menu->setAnchorPoint({0.f, 0.f});
             menu->setPosition({0.f, 0.f});
-            m_mainLayer->addChild(menu);
-            m_tabs[t] = menu;
+            menu->setContentSize({W - 12.f, contentHeight});
+            list->m_contentLayer->addChild(menu);
+            m_mainLayer->addChild(list);
+            m_tabs[t] = list;
+            m_optionMenus[t] = menu;
         }
 
-        float y[2] = {H - 39.f, H - 39.f};
+        int rows[TAB_COUNT] = {};
         for (int i = 0; i < static_cast<int>(std::size(OPTIONS)); i++) {
             auto const& opt = OPTIONS[i];
             auto row = CCNode::create();
@@ -170,11 +278,13 @@ class FxPopup : public Popup {
             m_marks[i] = mark;
             row->addChild(text(opt.name, 16.f, 6.5f, 0.f));
 
-            auto btn = button(row, W - 10.f, 13.f, menu_selector(FxPopup::onToggle));
+            auto btn = button(row, W - 14.f, 13.f, menu_selector(FxPopup::onToggle));
             btn->setTag(i);
-            btn->setPosition({W / 2, y[opt.tab]});
-            m_tabs[opt.tab]->addChild(btn);
-            y[opt.tab] -= 15.f;
+            auto menu = m_optionMenus[opt.tab];
+            float const contentHeight = m_tabs[opt.tab]->m_contentLayer->getContentHeight();
+            btn->setPosition({(W - 12.f) / 2.f, contentHeight - 9.f - rows[opt.tab] * 15.f});
+            menu->addChild(btn);
+            ++rows[opt.tab];
         }
 
         this->showTab(0);
@@ -182,7 +292,7 @@ class FxPopup : public Popup {
     }
 
     void showTab(int tab) {
-        for (int t = 0; t < 2; t++) {
+        for (int t = 0; t < TAB_COUNT; t++) {
             m_tabs[t]->setVisible(t == tab);
             m_tabBg[t]->setOpacity(t == tab ? 255 : 90);
         }
@@ -277,96 +387,33 @@ static void restoreGameFlashNode() {
     }
 }
 
-struct PauseAction {
-    char const* frame;
-    char const* label;
-    SEL_MenuHandler handler;
-};
-
-static CCMenuItemSpriteExtra* pauseTile(
-    PauseLayer* target,
-    char const* frame,
-    char const* label,
-    SEL_MenuHandler handler
-) {
-    auto tile = CCNode::create();
-    tile->setContentSize({76.f, 92.f});
-
-    auto bg = CCLayerColor::create({25, 34, 42, 255}, 72.f, 88.f);
-    bg->setPosition({2.f, 2.f});
-    tile->addChild(bg);
-
-    auto accent = CCLayerColor::create({190, 242, 78, 255}, 72.f, 2.f);
-    accent->setPosition({2.f, 88.f});
-    tile->addChild(accent);
-
-    auto icon = CCSprite::createWithSpriteFrameName(frame);
-    if (icon) {
-        auto iconSize = icon->getContentSize();
-        float scale = std::min(42.f / iconSize.width, 42.f / iconSize.height);
-        icon->setScale(scale);
-        icon->setPosition({38.f, 56.f});
-        tile->addChild(icon);
-    }
-
-    auto caption = CCLabelTTF::create(label, "Arial", 9.f);
-    caption->setPosition({38.f, 18.f});
-    caption->setColor({235, 245, 240});
-    tile->addChild(caption);
-
-    auto item = CCMenuItemSpriteExtra::create(tile, target, handler);
-    item->m_scaleMultiplier = .96f;
-    return item;
+static bool playerFrameOff(PlayerObject* player) {
+    if (player->m_isShip) return off("player-ship-frame");
+    if (player->m_isBird) return off("player-ufo-frame");
+    if (player->m_isBall) return off("player-ball-frame");
+    if (player->m_isDart) return off("player-wave-frame");
+    if (player->m_isRobot) return off("player-robot-frame");
+    if (player->m_isSpider) return off("player-spider-frame");
+    if (player->m_isSwing) return off("player-swing-frame");
+    return off("player-cube-frame");
 }
 
-static void installCustomPauseMenu(
-    PauseLayer* layer,
-    PauseAction const* actions,
-    SEL_MenuHandler blockHandler
-) {
-    auto mainLayer = layer->m_mainLayer;
-    if (!mainLayer) return;
-
-    auto win = CCDirector::get()->getWinSize();
-    auto panel = CCNode::create();
-    panel->setContentSize({440.f, 178.f});
-    panel->setPosition({win.width / 2.f - 220.f, win.height / 2.f - 89.f});
-    mainLayer->addChild(panel, 1000);
-
-    auto bg = CCLayerColor::create({15, 20, 25, 248}, 440.f, 178.f);
-    panel->addChild(bg);
-    auto topLine = CCLayerColor::create({100, 219, 255, 255}, 440.f, 2.f);
-    topLine->setPosition({0.f, 176.f});
-    panel->addChild(topLine);
-
-    auto title = CCLabelTTF::create("PAUSED", "Arial", 17.f);
-    title->setColor({235, 245, 240});
-    title->setPosition({220.f, 151.f});
-    panel->addChild(title);
-
-    auto subtitle = CCLabelTTF::create("pilih aksi untuk lanjut", "Arial", 8.f);
-    subtitle->setColor({145, 165, 176});
-    subtitle->setPosition({220.f, 133.f});
-    panel->addChild(subtitle);
-
-    auto menu = CCMenu::create();
-    menu->setPosition({0.f, 0.f});
-    panel->addChild(menu);
-
-    // Catch taps on the opaque panel so hidden native buttons cannot activate.
-    auto hitArea = CCNode::create();
-    hitArea->setContentSize({440.f, 178.f});
-    auto blocker = CCMenuItemSpriteExtra::create(hitArea, layer, blockHandler);
-    blocker->setPosition({220.f, 89.f});
-    menu->addChild(blocker, -1);
-
-    float const startX = 52.f;
-    float const spacing = 84.f;
-    for (int i = 0; i < 5; ++i) {
-        auto item = pauseTile(layer, actions[i].frame, actions[i].label, actions[i].handler);
-        item->setPosition({startX + i * spacing, 72.f});
-        menu->addChild(item);
+static PlayerObject* playerForSprite(cocos2d::CCNode* node) {
+    for (auto current = node; current; current = current->getParent()) {
+        if (auto player = typeinfo_cast<PlayerObject*>(current)) return player;
     }
+    return nullptr;
+}
+
+static bool playerRotationOff(PlayerObject* player) {
+    if (player->m_isShip) return off("player-ship-rotation");
+    if (player->m_isBird) return off("player-ufo-rotation");
+    if (player->m_isBall) return off("player-ball-rotation");
+    if (player->m_isDart) return off("player-wave-rotation");
+    if (player->m_isRobot) return off("player-robot-rotation");
+    if (player->m_isSpider) return off("player-spider-rotation");
+    if (player->m_isSwing) return off("player-swing-rotation");
+    return off("player-cube-rotation");
 }
 
 // F (PC) membuka panel di layar mana saja
@@ -377,7 +424,7 @@ $on_mod(Loaded) {
 }
 
 
-// custom pause menu
+// Keep the stock pause menu and clear an active full-screen flash while paused.
 class $modify(FxPauseLayer, PauseLayer) {
     static void onModify(auto& self) {
         (void)self.setHookPriorityAfterPost("PauseLayer::customSetup", "geode.node-ids");
@@ -386,32 +433,38 @@ class $modify(FxPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
         hideGameFlashNode();
-        PauseAction const actions[] = {
-            {"GJ_playBtn2_001.png", "LANJUT", menu_selector(FxPauseLayer::onCustomResume)},
-            {"GJ_practiceBtn_001.png", "PRACTICE", menu_selector(FxPauseLayer::onCustomPractice)},
-            {"GJ_editBtn_001.png", "EDIT", menu_selector(FxPauseLayer::onCustomEdit)},
-            {"GJ_closeBtn_001.png", "KELUAR", menu_selector(FxPauseLayer::onCustomQuit)},
-            {"GJ_menuBtn_001.png", "FX", menu_selector(FxPauseLayer::onUtils)},
-        };
-        installCustomPauseMenu(this, actions, menu_selector(FxPauseLayer::onCustomPanel));
     }
-    void onUtils(CCObject*) { toggleMenu(); }
-    void onCustomPanel(CCObject*) {}
-    void onCustomResume(CCObject* sender) {
+    void onResume(CCObject* sender) {
         restoreGameFlashNode();
         PauseLayer::onResume(sender);
     }
-    void onCustomPractice(CCObject* sender) {
+    void onPracticeMode(CCObject* sender) {
         restoreGameFlashNode();
         PauseLayer::onPracticeMode(sender);
     }
-    void onCustomEdit(CCObject* sender) {
+    void onNormalMode(CCObject* sender) {
+        restoreGameFlashNode();
+        PauseLayer::onNormalMode(sender);
+    }
+    void onTryEdit(CCObject* sender) {
         restoreGameFlashNode();
         PauseLayer::onTryEdit(sender);
     }
-    void onCustomQuit(CCObject* sender) {
+    void tryQuit(CCObject* sender) {
         restoreGameFlashNode();
         PauseLayer::tryQuit(sender);
+    }
+    void onQuit(CCObject* sender) {
+        restoreGameFlashNode();
+        PauseLayer::onQuit(sender);
+    }
+    void onRestart(CCObject* sender) {
+        restoreGameFlashNode();
+        PauseLayer::onRestart(sender);
+    }
+    void onRestartFull(CCObject* sender) {
+        restoreGameFlashNode();
+        PauseLayer::onRestartFull(sender);
     }
 };
 
@@ -438,6 +491,28 @@ class $modify(CCCircleWave) {
 
 class $modify(CCLightning) {
     void draw() { if (!off("flash") || isPauseUiNode(this)) CCLightning::draw(); }
+};
+
+class $modify(CCLightFlash) {
+    void playEffect(cocos2d::CCPoint position, cocos2d::ccColor3B color,
+                    float startWidth, float startWidthVariation,
+                    float endWidth, float endWidthVariation,
+                    float endHeight, float stripDuration,
+                    float stripDurationVariance, float stripInterval,
+                    float stripStartDelay, float stripStartDelayVariation,
+                    float stripRotation, float stripRotationVariation,
+                    float stripOpacity, float stripOpacityVariation,
+                    int stripCount, bool circleRotation, bool showScreenFlash,
+                    float delay) {
+        if (!off("light-flash")) {
+            CCLightFlash::playEffect(position, color, startWidth, startWidthVariation,
+                endWidth, endWidthVariation, endHeight, stripDuration,
+                stripDurationVariance, stripInterval, stripStartDelay,
+                stripStartDelayVariation, stripRotation, stripRotationVariation,
+                stripOpacity, stripOpacityVariation, stripCount, circleRotation,
+                showScreenFlash, delay);
+        }
+    }
 };
 
 class $modify(CCNode) {
@@ -482,6 +557,92 @@ class $modify(GJBaseGameLayer) {
         GJBaseGameLayer::lightningFlash(from, to, color, lineWidth, duration,
                                         displacement, flash, opacity);
     }
+
+    void processAreaEffects(std::vector<EnterEffectInstance>* effects,
+                            GJAreaActionType type, float dt, bool visibleFrame) {
+        bool const block =
+            (type == GJAreaActionType::Move && off("area-move")) ||
+            (type == GJAreaActionType::Rotate && off("area-rotate")) ||
+            (type == GJAreaActionType::Scale && off("area-scale")) ||
+            (type == GJAreaActionType::Fade && off("area-fade")) ||
+            (type == GJAreaActionType::Tint && off("area-tint"));
+        if (!block) GJBaseGameLayer::processAreaEffects(effects, type, dt, visibleFrame);
+    }
+
+    void playKeyframeAnimation(KeyframeAnimTriggerObject* object,
+                               std::vector<int> const& remapKeys) {
+        if (!off("keyframe")) GJBaseGameLayer::playKeyframeAnimation(object, remapKeys);
+    }
+
+    void processFollowActions() {
+        if (!off("follow-trigger")) GJBaseGameLayer::processFollowActions();
+    }
+
+    void processPlayerFollowActions(float dt) {
+        if (!off("follow-trigger")) GJBaseGameLayer::processPlayerFollowActions(dt);
+    }
+
+    void processAdvancedFollowActions(float dt) {
+        if (!off("advanced-follow")) GJBaseGameLayer::processAdvancedFollowActions(dt);
+    }
+
+    void triggerGradientCommand(GradientTriggerObject* object) {
+        if (!off("gradient-trigger")) GJBaseGameLayer::triggerGradientCommand(object);
+    }
+
+    void updateTimeWarp(float timeWarp) {
+        if (!off("timewarp")) GJBaseGameLayer::updateTimeWarp(timeWarp);
+    }
+
+    void applyTimeWarp(float timeWarp) {
+        if (!off("timewarp")) GJBaseGameLayer::applyTimeWarp(timeWarp);
+    }
+
+    void updateCameraOffsetX(float offsetX, float duration, int easingType,
+                             float easingRate, int uniqueID, int controlID) {
+        if (!off("camera-trigger")) GJBaseGameLayer::updateCameraOffsetX(
+            offsetX, duration, easingType, easingRate, uniqueID, controlID);
+    }
+
+    void updateCameraOffsetY(float offsetY, float duration, int easingType,
+                             float easingRate, int uniqueID, int controlID) {
+        if (!off("camera-trigger")) GJBaseGameLayer::updateCameraOffsetY(
+            offsetY, duration, easingType, easingRate, uniqueID, controlID);
+    }
+
+    void updateZoom(float zoom, float duration, int easing, float rate,
+                    int uniqueID, int controlID) {
+        if (!off("camera-trigger")) GJBaseGameLayer::updateZoom(
+            zoom, duration, easing, rate, uniqueID, controlID);
+    }
+
+    void updateCameraBGArt(cocos2d::CCPoint position, float zoom) {
+        if (!off("camera-trigger")) GJBaseGameLayer::updateCameraBGArt(position, zoom);
+    }
+
+    void updateStaticCameraPos(cocos2d::CCPoint pos, bool staticX, bool staticY,
+                               bool followOrSmoothEase, float time, int easingType,
+                               float easingRate) {
+        if (!off("camera-trigger")) GJBaseGameLayer::updateStaticCameraPos(
+            pos, staticX, staticY, followOrSmoothEase, time, easingType, easingRate);
+    }
+
+    void updateStaticCameraPosToGroup(int centerID, bool updateX, bool updateY,
+                                      bool followObject, float followEase, float duration,
+                                      int easingType, float easingRate,
+                                      bool smoothVelocity, float velocityMod) {
+        if (!off("camera-trigger")) GJBaseGameLayer::updateStaticCameraPosToGroup(
+            centerID, updateX, updateY, followObject, followEase, duration,
+            easingType, easingRate, smoothVelocity, velocityMod);
+    }
+
+    void exitStaticCamera(bool exitX, bool exitY, float time, int easingType,
+                          float easingRate, bool smoothVelocity,
+                          float smoothVelocityMod, bool exitInstant) {
+        if (!off("camera-trigger")) GJBaseGameLayer::exitStaticCamera(
+            exitX, exitY, time, easingType, easingRate,
+            smoothVelocity, smoothVelocityMod, exitInstant);
+    }
 };
 
 class $modify(PlayerObject) {
@@ -506,6 +667,51 @@ class $modify(PlayerObject) {
         if (off("player-freeze")) this->setRotation(0.f);
         else if (off("player-freeze-current")) this->setRotation(m_fields->frozenOrientation);
     }
+
+    void updatePlayerFrame(int frame) {
+        if (!playerFrameOff(this)) PlayerObject::updatePlayerFrame(frame);
+    }
+    void updatePlayerShipFrame(int frame) {
+        if (!off("player-ship-frame")) PlayerObject::updatePlayerShipFrame(frame);
+    }
+    void updatePlayerBirdFrame(int frame) {
+        if (!off("player-ufo-frame")) PlayerObject::updatePlayerBirdFrame(frame);
+    }
+    void updatePlayerRollFrame(int frame) {
+        if (!off("player-ball-frame")) PlayerObject::updatePlayerRollFrame(frame);
+    }
+    void updatePlayerDartFrame(int frame) {
+        if (!off("player-wave-frame")) PlayerObject::updatePlayerDartFrame(frame);
+    }
+    void updatePlayerSwingFrame(int frame) {
+        if (!off("player-swing-frame")) PlayerObject::updatePlayerSwingFrame(frame);
+    }
+    void updatePlayerJetpackFrame(int frame) {
+        if (!off("player-jetpack-frame")) PlayerObject::updatePlayerJetpackFrame(frame);
+    }
+
+    void updateRotation(float dt) {
+        if (!playerRotationOff(this)) PlayerObject::updateRotation(dt);
+    }
+    void updateRotation(float dt, float rotation) {
+        if (!playerRotationOff(this)) PlayerObject::updateRotation(dt, rotation);
+    }
+    void updateShipRotation(float dt) {
+        if (!off("player-ship-rotation")) PlayerObject::updateShipRotation(dt);
+    }
+    void updateDashAnimation() {
+        if (!off("dash-animation")) PlayerObject::updateDashAnimation();
+    }
+    void updateDashArt() {
+        if (!off("dash-animation")) PlayerObject::updateDashArt();
+    }
+    void updatePlayerScale() {
+        if (!off("player-scale")) PlayerObject::updatePlayerScale();
+    }
+    void updateSwingFire() {
+        if (!off("swing-fire")) PlayerObject::updateSwingFire();
+    }
+
     void setRotation(float rotation) override {
         if (off("player-freeze")) {
             PlayerObject::setRotation(0.f);
@@ -528,6 +734,20 @@ class $modify(PlayerObject) {
     void spawnScaleCircle() { if (!off("portal")) PlayerObject::spawnScaleCircle(); }
     void spawnPortalCircle(cocos2d::ccColor3B color, float startRadius) {
         if (!off("portal")) PlayerObject::spawnPortalCircle(color, startRadius);
+    }
+};
+
+class $modify(CCSprite) {
+    void setDisplayFrame(cocos2d::CCSpriteFrame* frame) override {
+        auto player = playerForSprite(this);
+        if (player && playerFrameOff(player)) return;
+        CCSprite::setDisplayFrame(frame);
+    }
+
+    void setDisplayFrameWithAnimationName(char const* animationName, int frameIndex) override {
+        auto player = playerForSprite(this);
+        if (player && playerFrameOff(player)) return;
+        CCSprite::setDisplayFrameWithAnimationName(animationName, frameIndex);
     }
 };
 
@@ -612,31 +832,37 @@ class $modify(CCAnimate) {
 
 class $modify(CCRotateBy) {
     void update(float t) {
-        if (!off("rotation") || isPauseUiNode(this->getTarget())) CCRotateBy::update(t);
+        if ((!off("rotation") && !off("rotate-by")) || isPauseUiNode(this->getTarget())) CCRotateBy::update(t);
     }
 };
 
 class $modify(CCRotateTo) {
     void update(float t) {
-        if (!off("rotation") || isPauseUiNode(this->getTarget())) CCRotateTo::update(t);
+        if ((!off("rotation") && !off("rotate-to")) || isPauseUiNode(this->getTarget())) CCRotateTo::update(t);
     }
 };
 
 class $modify(CCMoveBy) {
     void update(float t) {
-        if (!off("move") || isPauseUiNode(this->getTarget())) CCMoveBy::update(t);
+        bool const moveTo = typeinfo_cast<CCMoveTo*>(this) != nullptr;
+        bool const blocked = off("move") || (moveTo ? off("move-to") : off("move-by"));
+        if (!blocked || isPauseUiNode(this->getTarget())) CCMoveBy::update(t);
     }
 };
 
 class $modify(CCJumpBy) {
     void update(float t) {
-        if (!off("jump") || isPauseUiNode(this->getTarget())) CCJumpBy::update(t);
+        bool const jumpTo = typeinfo_cast<CCJumpTo*>(this) != nullptr;
+        bool const blocked = off("jump") || (jumpTo ? off("jump-to") : off("jump-by"));
+        if (!blocked || isPauseUiNode(this->getTarget())) CCJumpBy::update(t);
     }
 };
 
 class $modify(CCBezierBy) {
     void update(float t) {
-        if (!off("path") || isPauseUiNode(this->getTarget())) CCBezierBy::update(t);
+        bool const bezierTo = typeinfo_cast<CCBezierTo*>(this) != nullptr;
+        bool const blocked = off("path") || (bezierTo ? off("bezier-to") : off("bezier-by"));
+        if (!blocked || isPauseUiNode(this->getTarget())) CCBezierBy::update(t);
     }
 };
 
@@ -648,25 +874,107 @@ class $modify(CCOrbitCamera) {
 
 class $modify(CCFadeTo) {
     void update(float t) {
-        if (!off("fade") || isPauseUiNode(this->getTarget())) CCFadeTo::update(t);
+        if ((!off("fade") && !off("fade-to")) || isPauseUiNode(this->getTarget())) CCFadeTo::update(t);
+    }
+};
+
+class $modify(CCFadeIn) {
+    void update(float t) {
+        if ((!off("fade") && !off("fade-in")) || isPauseUiNode(this->getTarget())) CCFadeIn::update(t);
+    }
+};
+
+class $modify(CCFadeOut) {
+    void update(float t) {
+        if ((!off("fade") && !off("fade-out")) || isPauseUiNode(this->getTarget())) CCFadeOut::update(t);
     }
 };
 
 class $modify(CCScaleTo) {
     void update(float t) {
-        if (!off("scale") || isPauseUiNode(this->getTarget())) CCScaleTo::update(t);
+        bool const scaleBy = typeinfo_cast<CCScaleBy*>(this) != nullptr;
+        bool const blocked = off("scale") || (scaleBy ? off("scale-by") : off("scale-to"));
+        if (!blocked || isPauseUiNode(this->getTarget())) CCScaleTo::update(t);
     }
 };
 
 class $modify(CCTintTo) {
     void update(float t) {
-        if (!off("tint") || isPauseUiNode(this->getTarget())) CCTintTo::update(t);
+        if ((!off("tint") && !off("tint-to")) || isPauseUiNode(this->getTarget())) CCTintTo::update(t);
     }
 };
 
 class $modify(CCTintBy) {
     void update(float t) {
-        if (!off("tint") || isPauseUiNode(this->getTarget())) CCTintBy::update(t);
+        if ((!off("tint") && !off("tint-by")) || isPauseUiNode(this->getTarget())) CCTintBy::update(t);
+    }
+};
+
+class $modify(CCSkewTo) {
+    void update(float t) {
+        bool const skewBy = typeinfo_cast<CCSkewBy*>(this) != nullptr;
+        bool const blocked = skewBy ? off("skew-by") : off("skew-to");
+        if (!blocked || isPauseUiNode(this->getTarget())) CCSkewTo::update(t);
+    }
+};
+
+class $modify(CCFlipX) {
+    void update(float t) {
+        if (!off("flip-x") || isPauseUiNode(this->getTarget())) CCFlipX::update(t);
+    }
+};
+
+class $modify(CCFlipY) {
+    void update(float t) {
+        if (!off("flip-y") || isPauseUiNode(this->getTarget())) CCFlipY::update(t);
+    }
+};
+
+class $modify(CCFlipX3D) {
+    void update(float t) {
+        bool const flipY = typeinfo_cast<CCFlipY3D*>(this) != nullptr;
+        bool const blocked = flipY ? off("flip-y-3d") : off("flip-x-3d");
+        if (!blocked || isPauseUiNode(this->getTarget())) CCFlipX3D::update(t);
+    }
+};
+
+class $modify(CCWaves3D) {
+    void update(float t) { if (!off("grid-waves-3d") || isPauseUiNode(this->getTarget())) CCWaves3D::update(t); }
+};
+class $modify(CCShaky3D) {
+    void update(float t) { if (!off("grid-shaky-3d") || isPauseUiNode(this->getTarget())) CCShaky3D::update(t); }
+};
+class $modify(CCLens3D) {
+    void update(float t) { if (!off("grid-lens-3d") || isPauseUiNode(this->getTarget())) CCLens3D::update(t); }
+};
+class $modify(CCRipple3D) {
+    void update(float t) { if (!off("grid-ripple-3d") || isPauseUiNode(this->getTarget())) CCRipple3D::update(t); }
+};
+class $modify(CCLiquid) {
+    void update(float t) { if (!off("grid-liquid") || isPauseUiNode(this->getTarget())) CCLiquid::update(t); }
+};
+class $modify(CCWaves) {
+    void update(float t) { if (!off("grid-waves") || isPauseUiNode(this->getTarget())) CCWaves::update(t); }
+};
+class $modify(CCTwirl) {
+    void update(float t) { if (!off("grid-twirl") || isPauseUiNode(this->getTarget())) CCTwirl::update(t); }
+};
+class $modify(CCPageTurn3D) {
+    void update(float t) { if (!off("grid-page-turn") || isPauseUiNode(this->getTarget())) CCPageTurn3D::update(t); }
+};
+class $modify(CCShakyTiles3D) {
+    void update(float t) { if (!off("grid-shaky-tiles") || isPauseUiNode(this->getTarget())) CCShakyTiles3D::update(t); }
+};
+class $modify(CCWavesTiles3D) {
+    void update(float t) { if (!off("grid-waves-tiles") || isPauseUiNode(this->getTarget())) CCWavesTiles3D::update(t); }
+};
+
+class $modify(CCFadeOutTRTiles) {
+    void update(float t) { if ((!off("fade") && !off("fade-tiles")) || isPauseUiNode(this->getTarget())) CCFadeOutTRTiles::update(t); }
+};
+class $modify(CCFollow) {
+    void step(float dt) {
+        if (!off("camera-follow-action") || isPauseUiNode(this->m_pobFollowedNode)) CCFollow::step(dt);
     }
 };
 

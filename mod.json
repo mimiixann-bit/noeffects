@@ -6,9 +6,9 @@
   },
   "id": "myname.no-effects",
   "name": "No Effects",
-  "version": "v1.10.1",
+  "version": "v1.11.0",
   "developer": "myname",
-  "description": "Atur efek dan animasi level secara terpisah.",
+  "description": "Toggle per kategori untuk efek, aksi Cocos, trigger level, dan animasi player.",
   "settings": {
     "open-menu": {
       "type": "keybind",
