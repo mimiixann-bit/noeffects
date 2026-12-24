@@ -323,7 +323,7 @@ class $modify(GJEffectManager) {
 
 // trigger warna dan pulse tidak dijalankan
 class $modify(EffectGameObject) {
-    void triggerObject(GJBaseGameLayer* layer, int uniqueID, gd::vector<int> const* remapKeys) {
+    void triggerObject(GJBaseGameLayer* layer, int uniqueID, std::vector<int> const* remapKeys) {
         static std::set<int> const colorIDs = {29, 30, 104, 105, 221, 717, 718, 743, 744, 899, 900, 915};
         if (off("color") && colorIDs.count(m_objectID)) return;
         if (off("pulse") && m_objectID == 1006) return;
