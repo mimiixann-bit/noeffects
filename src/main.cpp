@@ -11,9 +11,11 @@
 #include <Geode/modify/CCRotateBy.hpp>
 #include <Geode/modify/CCRotateTo.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/GJEffectManager.hpp>
 #include <Geode/modify/EffectGameObject.hpp>
 #include <set>
+#include <cstring>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayerObject.hpp>
 #include <Geode/modify/HardStreak.hpp>
@@ -33,6 +35,8 @@ static Option const OPTIONS[] = {
     {"wave", "Trail Wave Mati", 0},
     {"circle", "Lingkaran Mati", 0},
     {"death", "Efek Mati/Spawn Off", 0},
+    {"flash", "Kilat / Flash Mati", 0},
+    {"shine", "Kilau Objek Mati", 0},
     {"shake", "Guncangan Mati", 1},
     {"button", "Animasi Tombol Mati", 1},
     {"rotation", "Putaran Mati", 1},
@@ -41,12 +45,14 @@ static Option const OPTIONS[] = {
 };
 
 static bool off(char const* key) {
-    return Mod::get()->getSavedValue<bool>(key, false);
+    // Full-screen flashes can freeze on screen when the game is paused.
+    bool defaultOff = std::strcmp(key, "flash") == 0;
+    return Mod::get()->getSavedValue<bool>(key, defaultOff);
 }
 
 class FxPopup : public Popup {
     static constexpr float W = 150.f;
-    static constexpr float H = 195.f;
+    static constexpr float H = 225.f;
 
     CCNode* m_tabs[2] = {};
     CCLayerColor* m_tabBg[2] = {};
@@ -125,7 +131,7 @@ class FxPopup : public Popup {
             btn->setTag(i);
             btn->setPosition({W / 2, y[opt.tab]});
             m_tabs[opt.tab]->addChild(btn);
-            y[opt.tab] -= 16.f;
+            y[opt.tab] -= 15.f;
         }
 
         this->showTab(0);
@@ -267,11 +273,26 @@ class $modify(GJBaseGameLayer) {
         if (off("shader")) return;
         GJBaseGameLayer::triggerShaderCommand(object);
     }
+
+    void lightningFlash(cocos2d::CCPoint from, cocos2d::CCPoint to,
+                        cocos2d::ccColor3B* color, float lineWidth,
+                        float duration, int displacement, bool flash,
+                        float opacity) {
+        if (off("flash")) return;
+        GJBaseGameLayer::lightningFlash(from, to, color, lineWidth, duration,
+                                        displacement, flash, opacity);
+    }
 };
 
 class $modify(PlayerObject) {
     void playDeathEffect() { if (!off("death")) PlayerObject::playDeathEffect(); }
     void playSpawnEffect() { if (!off("death")) PlayerObject::playSpawnEffect(); }
+};
+
+class $modify(GameObject) {
+    void playShineEffect() {
+        if (!off("shine")) GameObject::playShineEffect();
+    }
 };
 
 class $modify(CCMenuItemSpriteExtra) {
