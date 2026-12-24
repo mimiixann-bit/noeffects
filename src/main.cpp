@@ -52,6 +52,7 @@ static Option const OPTIONS[] = {
     {"complete", "Efek Tamat Mati", 0},
     {"triggers", "Semua Trigger Level Mati", 0},
     {"player-freeze", "Freeze Player 0 Derajat", 1},
+    {"player-freeze-current", "Freeze Arah Player Saat Ini", 1},
     {"object-motion", "Gerak Semua Objek Level Mati", 1},
     {"object-rotation", "Rotasi Objek Level Mati", 1},
     {"shake", "Guncangan Mati", 1},
@@ -94,7 +95,7 @@ static bool frozenObjectPosition(cocos2d::CCNode* node, cocos2d::CCPoint& positi
 
 class FxPopup : public Popup {
     static constexpr float W = 150.f;
-    static constexpr float H = 270.f;
+    static constexpr float H = 300.f;
 
     CCNode* m_tabs[2] = {};
     CCLayerColor* m_tabBg[2] = {};
@@ -127,7 +128,6 @@ class FxPopup : public Popup {
 
     bool init() override {
         if (!Popup::init(W, H, "square02_001.png")) return false;
-        this->setOpacity(0);
         m_bgSprite->setVisible(false);
         m_closeBtn->setVisible(false);
         m_closeBtn->setEnabled(false);
@@ -242,7 +242,8 @@ static void toggleMenu() {
 static CCMenuItemSpriteExtra* playerButton(CCObject* target, SEL_MenuHandler handler) {
     auto gm = GameManager::get();
     auto player = SimplePlayer::create(gm->getPlayerFrame());
-    player->setColors(gm->colorForIdx(gm->getPlayerColor()), gm->colorForIdx(gm->getPlayerColor2()));
+    // Keep the pause button palette independent from the player's selected colors.
+    player->setColors({235, 245, 240}, {95, 205, 255});
     auto spr = CircleButtonSprite::create(player, CircleBaseColor::Green, CircleBaseSize::Medium);
     auto item = CCMenuItemSpriteExtra::create(spr, target, handler);
     item->setID("utils-button"_spr);
@@ -275,10 +276,13 @@ class $modify(FxPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
         // Never leave a paused full-screen flash covering the pause controls.
-        if (auto gameLayer = typeinfo_cast<GJBaseGameLayer*>(this->getParent())) {
-            if (gameLayer->m_flashNode) {
-                gameLayer->m_flashNode->stopAllActions();
-                gameLayer->m_flashNode->setVisible(false);
+        for (auto parent = this->getParent(); parent; parent = parent->getParent()) {
+            if (auto gameLayer = typeinfo_cast<GJBaseGameLayer*>(parent)) {
+                if (gameLayer->m_flashNode) {
+                    gameLayer->m_flashNode->stopAllActions();
+                    gameLayer->m_flashNode->setVisible(false);
+                }
+                break;
             }
         }
         if (auto menu = this->getChildByID("left-button-menu")) {
@@ -360,12 +364,35 @@ class $modify(GJBaseGameLayer) {
 };
 
 class $modify(PlayerObject) {
+    struct Fields {
+        bool hasFrozenOrientation = false;
+        float frozenOrientation = 0.f;
+    };
+
     void update(float dt) override {
+        if (off("player-freeze")) {
+            m_fields->hasFrozenOrientation = false;
+        } else if (off("player-freeze-current")) {
+            if (!m_fields->hasFrozenOrientation) {
+                m_fields->frozenOrientation = this->getRotation();
+                m_fields->hasFrozenOrientation = true;
+            }
+        } else {
+            m_fields->hasFrozenOrientation = false;
+        }
+
         PlayerObject::update(dt);
         if (off("player-freeze")) this->setRotation(0.f);
+        else if (off("player-freeze-current")) this->setRotation(m_fields->frozenOrientation);
     }
     void setRotation(float rotation) override {
-        PlayerObject::setRotation(off("player-freeze") ? 0.f : rotation);
+        if (off("player-freeze")) {
+            PlayerObject::setRotation(0.f);
+        } else if (off("player-freeze-current") && m_fields->hasFrozenOrientation) {
+            PlayerObject::setRotation(m_fields->frozenOrientation);
+        } else {
+            PlayerObject::setRotation(rotation);
+        }
     }
     void playDeathEffect() { if (!off("death")) PlayerObject::playDeathEffect(); }
     void playSpawnEffect() { if (!off("death")) PlayerObject::playSpawnEffect(); }
