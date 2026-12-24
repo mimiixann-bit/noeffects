@@ -15,6 +15,7 @@
 #include <Geode/modify/CCTintTo.hpp>
 #include <Geode/modify/CCTintBy.hpp>
 #include <Geode/modify/CCLightning.hpp>
+#include <Geode/modify/CCActionManager.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/GJEffectManager.hpp>
@@ -31,7 +32,7 @@ using namespace geode::prelude;
 struct Option { char const* key; char const* name; int tab; };
 
 static Option const OPTIONS[] = {
-    {"all-effects", "Semua Efek Mod Mati", 0},
+    {"all-effects", "GLOBAL: Semua Efek Mati", 0},
     {"glow", "Glow Objek Mati", 0},
     {"pulse", "Pulse Mati", 0},
     {"color", "Ubah Warna Mati", 0},
@@ -45,7 +46,7 @@ static Option const OPTIONS[] = {
     {"shine", "Kilau Objek Mati", 0},
     {"portal", "Efek Portal Mati", 0},
     {"complete", "Efek Tamat Mati", 0},
-    {"all-animations", "Semua Animasi Mod Mati", 1},
+    {"all-animations", "GLOBAL: Semua Animasi Mati", 1},
     {"shake", "Guncangan Mati", 1},
     {"button", "Animasi Tombol Mati", 1},
     {"rotation", "Putaran Mati", 1},
@@ -415,10 +416,19 @@ class $modify(GJEffectManager) {
 // trigger warna dan pulse tidak dijalankan
 class $modify(EffectGameObject) {
     void triggerObject(GJBaseGameLayer* layer, int uniqueID, std::vector<int> const* remapKeys) {
+        // Global master intentionally blocks every effect/gameplay trigger.
+        if (off("all-effects")) return;
         static std::set<int> const colorIDs = {29, 30, 104, 105, 221, 717, 718, 743, 744, 899, 900, 915};
         if (off("color") && colorIDs.count(m_objectID)) return;
         if (off("pulse") && m_objectID == 1006) return;
         EffectGameObject::triggerObject(layer, uniqueID, remapKeys);
+    }
+};
+
+// Global master intentionally stops every Cocos action, including callbacks.
+class $modify(CCActionManager) {
+    void update(float dt) {
+        if (!off("all-animations")) CCActionManager::update(dt);
     }
 };
 
