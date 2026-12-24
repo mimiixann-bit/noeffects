@@ -74,6 +74,13 @@ static bool off(char const* key) {
     return Mod::get()->getSavedValue<bool>(key, defaultOff);
 }
 
+static bool isPauseUiNode(cocos2d::CCNode* node) {
+    for (auto current = node; current; current = current->getParent()) {
+        if (typeinfo_cast<PauseLayer*>(current) || typeinfo_cast<Popup*>(current)) return true;
+    }
+    return false;
+}
+
 static std::unordered_map<cocos2d::CCNode*, cocos2d::CCPoint> g_objectPositions;
 
 static bool frozenObjectPosition(cocos2d::CCNode* node, cocos2d::CCPoint& position) {
@@ -267,6 +274,13 @@ class $modify(FxPauseLayer, PauseLayer) {
 
     void customSetup() {
         PauseLayer::customSetup();
+        // Never leave a paused full-screen flash covering the pause controls.
+        if (auto gameLayer = typeinfo_cast<GJBaseGameLayer*>(this->getParent())) {
+            if (gameLayer->m_flashNode) {
+                gameLayer->m_flashNode->stopAllActions();
+                gameLayer->m_flashNode->setVisible(false);
+            }
+        }
         if (auto menu = this->getChildByID("left-button-menu")) {
             menu->addChild(playerButton(this, menu_selector(FxPauseLayer::onUtils)));
             menu->updateLayout();
@@ -278,11 +292,11 @@ class $modify(FxPauseLayer, PauseLayer) {
 };
 
 class $modify(CCParticleSystemQuad) {
-    void draw() { if (!off("particle")) CCParticleSystemQuad::draw(); }
+    void draw() { if (!off("particle") || isPauseUiNode(this)) CCParticleSystemQuad::draw(); }
 };
 
 class $modify(CCMotionStreak) {
-    void draw() { if (!off("trail")) CCMotionStreak::draw(); }
+    void draw() { if (!off("trail") || isPauseUiNode(this)) CCMotionStreak::draw(); }
 };
 
 class $modify(HardStreak) {
@@ -293,11 +307,13 @@ class $modify(HardStreak) {
 };
 
 class $modify(CCCircleWave) {
-    void draw() { if (!off("circle") && !off("portal")) CCCircleWave::draw(); }
+    void draw() {
+        if ((!off("circle") && !off("portal")) || isPauseUiNode(this)) CCCircleWave::draw();
+    }
 };
 
 class $modify(CCLightning) {
-    void draw() { if (!off("flash")) CCLightning::draw(); }
+    void draw() { if (!off("flash") || isPauseUiNode(this)) CCLightning::draw(); }
 };
 
 class $modify(CCNode) {
@@ -368,7 +384,7 @@ class $modify(PlayerObject) {
 };
 
 class $modify(PlayLayer) {
-    bool init(GJGameLevel* level, bool dontCreateObjects) override {
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
         g_objectPositions.clear();
         return PlayLayer::init(level, dontCreateObjects);
     }
@@ -431,7 +447,7 @@ class $modify(CCMenuItemSpriteExtra) {
 // kedipan
 class $modify(CCBlink) {
     void update(float t) {
-        if (!off("blink")) {
+        if (!off("blink") || isPauseUiNode(this->getTarget())) {
             CCBlink::update(t);
             return;
         }
@@ -441,47 +457,69 @@ class $modify(CCBlink) {
 
 // frame animations and rotation actions keep their current frame/angle while off
 class $modify(CCAnimate) {
-    void update(float t) { if (!off("frame")) CCAnimate::update(t); }
+    void update(float t) {
+        if (!off("frame") || isPauseUiNode(this->getTarget())) CCAnimate::update(t);
+    }
 };
 
 class $modify(CCRotateBy) {
-    void update(float t) { if (!off("rotation")) CCRotateBy::update(t); }
+    void update(float t) {
+        if (!off("rotation") || isPauseUiNode(this->getTarget())) CCRotateBy::update(t);
+    }
 };
 
 class $modify(CCRotateTo) {
-    void update(float t) { if (!off("rotation")) CCRotateTo::update(t); }
+    void update(float t) {
+        if (!off("rotation") || isPauseUiNode(this->getTarget())) CCRotateTo::update(t);
+    }
 };
 
 class $modify(CCMoveBy) {
-    void update(float t) { if (!off("move")) CCMoveBy::update(t); }
+    void update(float t) {
+        if (!off("move") || isPauseUiNode(this->getTarget())) CCMoveBy::update(t);
+    }
 };
 
 class $modify(CCJumpBy) {
-    void update(float t) { if (!off("jump")) CCJumpBy::update(t); }
+    void update(float t) {
+        if (!off("jump") || isPauseUiNode(this->getTarget())) CCJumpBy::update(t);
+    }
 };
 
 class $modify(CCBezierBy) {
-    void update(float t) { if (!off("path")) CCBezierBy::update(t); }
+    void update(float t) {
+        if (!off("path") || isPauseUiNode(this->getTarget())) CCBezierBy::update(t);
+    }
 };
 
 class $modify(CCOrbitCamera) {
-    void update(float t) { if (!off("orbit")) CCOrbitCamera::update(t); }
+    void update(float t) {
+        if (!off("orbit") || isPauseUiNode(this->getTarget())) CCOrbitCamera::update(t);
+    }
 };
 
 class $modify(CCFadeTo) {
-    void update(float t) { if (!off("fade")) CCFadeTo::update(t); }
+    void update(float t) {
+        if (!off("fade") || isPauseUiNode(this->getTarget())) CCFadeTo::update(t);
+    }
 };
 
 class $modify(CCScaleTo) {
-    void update(float t) { if (!off("scale")) CCScaleTo::update(t); }
+    void update(float t) {
+        if (!off("scale") || isPauseUiNode(this->getTarget())) CCScaleTo::update(t);
+    }
 };
 
 class $modify(CCTintTo) {
-    void update(float t) { if (!off("tint")) CCTintTo::update(t); }
+    void update(float t) {
+        if (!off("tint") || isPauseUiNode(this->getTarget())) CCTintTo::update(t);
+    }
 };
 
 class $modify(CCTintBy) {
-    void update(float t) { if (!off("tint")) CCTintBy::update(t); }
+    void update(float t) {
+        if (!off("tint") || isPauseUiNode(this->getTarget())) CCTintBy::update(t);
+    }
 };
 
 // glow objek, berlaku saat level dimuat ulang
