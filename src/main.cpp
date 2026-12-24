@@ -263,17 +263,15 @@ static CCMenu* floatingButton(CCObject* target, SEL_MenuHandler handler) {
 static void hideGameFlashNode() {
     if (auto gameLayer = GJBaseGameLayer::get()) {
         if (gameLayer->m_flashNode) {
-            gameLayer->m_flashNode->stopAllActions();
             gameLayer->m_flashNode->setVisible(false);
-            gameLayer->m_flashNode->setOpacity(0);
         }
     }
 }
 
 static void restoreGameFlashNode() {
+    if (off("flash")) return;
     if (auto gameLayer = GJBaseGameLayer::get()) {
         if (gameLayer->m_flashNode) {
-            gameLayer->m_flashNode->setOpacity(0);
             gameLayer->m_flashNode->setVisible(true);
         }
     }
@@ -480,6 +478,7 @@ class $modify(GJBaseGameLayer) {
                         float duration, int displacement, bool flash,
                         float opacity) {
         if (off("flash")) return;
+        if (m_flashNode) m_flashNode->setVisible(true);
         GJBaseGameLayer::lightningFlash(from, to, color, lineWidth, duration,
                                         displacement, flash, opacity);
     }
