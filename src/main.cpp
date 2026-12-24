@@ -273,7 +273,7 @@ class $modify(HardStreak) {
 };
 
 class $modify(CCCircleWave) {
-    void draw() { if (!off("circle")) CCCircleWave::draw(); }
+    void draw() { if (!off("circle") && !off("portal")) CCCircleWave::draw(); }
 };
 
 
@@ -309,7 +309,8 @@ class $modify(PlayerObject) {
         if (!off("portal")) PlayerObject::playSpiderDashEffect(from, to);
     }
     void spawnCircle() { if (!off("portal")) PlayerObject::spawnCircle(); }
-    void spawnCircle2() { if (!off("portal")) PlayerObject::spawnCircle2(); }
+    void spawnDualCircle() { if (!off("portal")) PlayerObject::spawnDualCircle(); }
+    void spawnScaleCircle() { if (!off("portal")) PlayerObject::spawnScaleCircle(); }
     void spawnPortalCircle(cocos2d::ccColor3B color, float startRadius) {
         if (!off("portal")) PlayerObject::spawnPortalCircle(color, startRadius);
     }
