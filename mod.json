@@ -1,9 +1,19 @@
 {
   "geode": "6.0.0",
-  "gd": { "win": "2.2091", "android": "2.2091" },
+  "gd": {
+    "win": "2.2091",
+    "android": "2.2091"
+  },
   "id": "myname.no-effects",
   "name": "No Effects",
-  "version": "v1.2.0",
+  "version": "v1.3.0",
   "developer": "myname",
-  "description": "Mematikan partikel, guncangan, trail, efek lingkaran, dan transisi."
+  "description": "Mematikan partikel, guncangan, trail, efek lingkaran, dan transisi.",
+  "settings": {
+    "open-menu": {
+      "type": "keybind",
+      "name": "Buka fuckyyorname utils",
+      "default": "F"
+    }
+  }
 }

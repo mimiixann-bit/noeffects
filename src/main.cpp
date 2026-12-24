@@ -1,5 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
+#include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
@@ -103,6 +104,8 @@ class FxPopup : public Popup {
     }
 
 public:
+    void closeMenu() { this->onClose(nullptr); }
+
     static FxPopup* create() {
         auto ret = new FxPopup();
         if (ret->init()) {
@@ -113,6 +116,22 @@ public:
         return nullptr;
     }
 };
+
+// tekan F untuk buka/tutup panel
+$on_mod(Loaded) {
+    listenForKeybindSettingPresses("open-menu", [](Keybind const&, bool down, bool repeat, double) {
+        if (!down || repeat) return;
+        auto scene = CCDirector::get()->getRunningScene();
+        if (!scene) return;
+        if (auto old = scene->getChildByID("fx-popup"_spr)) {
+            static_cast<FxPopup*>(old)->closeMenu();
+            return;
+        }
+        auto popup = FxPopup::create();
+        popup->setID("fx-popup"_spr);
+        popup->show();
+    });
+}
 
 class $modify(FxMenuLayer, MenuLayer) {
     bool init() {
