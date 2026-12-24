@@ -2,9 +2,6 @@
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
 #include <Geode/loader/SettingV3.hpp>
-#include <Geode/modify/UILayer.hpp>
-#include <Geode/modify/CCRotateBy.hpp>
-#include <Geode/modify/CCAnimate.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/CCMotionStreak.hpp>
@@ -36,8 +33,6 @@ static Option const OPTIONS[] = {
     {"death", "Efek Mati/Spawn Off", 0},
     {"shake", "Guncangan Mati", 1},
     {"button", "Animasi Tombol Mati", 1},
-    {"rotate", "Putaran Mati", 1},
-    {"frames", "Animasi Frame Mati", 1},
     {"blink", "Kedipan Mati", 1},
 };
 
@@ -218,17 +213,6 @@ $on_mod(Loaded) {
     });
 }
 
-// logo saat level berjalan
-class $modify(FxUILayer, UILayer) {
-    bool init(GJBaseGameLayer* layer) {
-        if (!UILayer::init(layer)) return false;
-        if (typeinfo_cast<PlayLayer*>(layer)) {
-            this->addChild(floatingButton(this, menu_selector(FxUILayer::onUtils)), 100);
-        }
-        return true;
-    }
-    void onUtils(CCObject*) { toggleMenu(); }
-};
 
 // logo saat pause
 class $modify(FxPauseLayer, PauseLayer) {
@@ -258,7 +242,7 @@ class $modify(CCMotionStreak) {
 
 class $modify(HardStreak) {
     void updateStroke(float dt) {
-        this->setVisible(!off("wave"));
+        if (off("wave")) this->setVisible(false);
         HardStreak::updateStroke(dt);
     }
 };
@@ -290,15 +274,7 @@ class $modify(CCMenuItemSpriteExtra) {
     }
 };
 
-// putaran (gergaji, rotasi cube, dan putaran lain yang memakai CCRotateBy)
-class $modify(CCRotateBy) {
-    void update(float t) { if (!off("rotate")) CCRotateBy::update(t); }
-};
 
-// animasi ganti-frame
-class $modify(CCAnimate) {
-    void update(float t) { if (!off("frames")) CCAnimate::update(t); }
-};
 
 // kedipan
 class $modify(CCBlink) {
