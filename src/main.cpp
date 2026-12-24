@@ -24,6 +24,7 @@
 #include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/GJEffectManager.hpp>
 #include <Geode/modify/EffectGameObject.hpp>
+#include <algorithm>
 #include <set>
 #include <cstring>
 #include <unordered_map>
@@ -259,6 +260,117 @@ static CCMenu* floatingButton(CCObject* target, SEL_MenuHandler handler) {
     return menu;
 }
 
+static void hideGameFlashNode() {
+    if (auto gameLayer = GJBaseGameLayer::get()) {
+        if (gameLayer->m_flashNode) {
+            gameLayer->m_flashNode->stopAllActions();
+            gameLayer->m_flashNode->setVisible(false);
+            gameLayer->m_flashNode->setOpacity(0);
+        }
+    }
+}
+
+static void restoreGameFlashNode() {
+    if (auto gameLayer = GJBaseGameLayer::get()) {
+        if (gameLayer->m_flashNode) {
+            gameLayer->m_flashNode->setOpacity(0);
+            gameLayer->m_flashNode->setVisible(true);
+        }
+    }
+}
+
+struct PauseAction {
+    char const* frame;
+    char const* label;
+    SEL_MenuHandler handler;
+};
+
+static CCMenuItemSpriteExtra* pauseTile(
+    PauseLayer* target,
+    char const* frame,
+    char const* label,
+    SEL_MenuHandler handler
+) {
+    auto tile = CCNode::create();
+    tile->setContentSize({76.f, 92.f});
+
+    auto bg = CCLayerColor::create({25, 34, 42, 255}, 72.f, 88.f);
+    bg->setPosition({2.f, 2.f});
+    tile->addChild(bg);
+
+    auto accent = CCLayerColor::create({190, 242, 78, 255}, 72.f, 2.f);
+    accent->setPosition({2.f, 88.f});
+    tile->addChild(accent);
+
+    auto icon = CCSprite::createWithSpriteFrameName(frame);
+    if (icon) {
+        auto iconSize = icon->getContentSize();
+        float scale = std::min(42.f / iconSize.width, 42.f / iconSize.height);
+        icon->setScale(scale);
+        icon->setPosition({38.f, 56.f});
+        tile->addChild(icon);
+    }
+
+    auto caption = CCLabelTTF::create(label, "Arial", 9.f);
+    caption->setPosition({38.f, 18.f});
+    caption->setColor({235, 245, 240});
+    tile->addChild(caption);
+
+    auto item = CCMenuItemSpriteExtra::create(tile, target, handler);
+    item->m_scaleMultiplier = .96f;
+    return item;
+}
+
+static void installCustomPauseMenu(
+    PauseLayer* layer,
+    PauseAction const* actions,
+    SEL_MenuHandler blockHandler
+) {
+    auto mainLayer = layer->m_mainLayer;
+    if (!mainLayer) return;
+
+    auto win = CCDirector::get()->getWinSize();
+    auto panel = CCNode::create();
+    panel->setContentSize({440.f, 178.f});
+    panel->setPosition({win.width / 2.f - 220.f, win.height / 2.f - 89.f});
+    mainLayer->addChild(panel, 1000);
+
+    auto bg = CCLayerColor::create({15, 20, 25, 248}, 440.f, 178.f);
+    panel->addChild(bg);
+    auto topLine = CCLayerColor::create({100, 219, 255, 255}, 440.f, 2.f);
+    topLine->setPosition({0.f, 176.f});
+    panel->addChild(topLine);
+
+    auto title = CCLabelTTF::create("PAUSED", "Arial", 17.f);
+    title->setColor({235, 245, 240});
+    title->setPosition({220.f, 151.f});
+    panel->addChild(title);
+
+    auto subtitle = CCLabelTTF::create("pilih aksi untuk lanjut", "Arial", 8.f);
+    subtitle->setColor({145, 165, 176});
+    subtitle->setPosition({220.f, 133.f});
+    panel->addChild(subtitle);
+
+    auto menu = CCMenu::create();
+    menu->setPosition({0.f, 0.f});
+    panel->addChild(menu);
+
+    // Catch taps on the opaque panel so hidden native buttons cannot activate.
+    auto hitArea = CCNode::create();
+    hitArea->setContentSize({440.f, 178.f});
+    auto blocker = CCMenuItemSpriteExtra::create(hitArea, layer, blockHandler);
+    blocker->setPosition({220.f, 89.f});
+    menu->addChild(blocker, -1);
+
+    float const startX = 52.f;
+    float const spacing = 84.f;
+    for (int i = 0; i < 5; ++i) {
+        auto item = pauseTile(layer, actions[i].frame, actions[i].label, actions[i].handler);
+        item->setPosition({startX + i * spacing, 72.f});
+        menu->addChild(item);
+    }
+}
+
 // F (PC) membuka panel di layar mana saja
 $on_mod(Loaded) {
     listenForKeybindSettingPresses("open-menu", [](Keybind const&, bool down, bool repeat, double) {
@@ -267,7 +379,7 @@ $on_mod(Loaded) {
 }
 
 
-// logo saat pause
+// custom pause menu
 class $modify(FxPauseLayer, PauseLayer) {
     static void onModify(auto& self) {
         (void)self.setHookPriorityAfterPost("PauseLayer::customSetup", "geode.node-ids");
@@ -275,24 +387,34 @@ class $modify(FxPauseLayer, PauseLayer) {
 
     void customSetup() {
         PauseLayer::customSetup();
-        // Never leave a paused full-screen flash covering the pause controls.
-        for (auto parent = this->getParent(); parent; parent = parent->getParent()) {
-            if (auto gameLayer = typeinfo_cast<GJBaseGameLayer*>(parent)) {
-                if (gameLayer->m_flashNode) {
-                    gameLayer->m_flashNode->stopAllActions();
-                    gameLayer->m_flashNode->setVisible(false);
-                }
-                break;
-            }
-        }
-        if (auto menu = this->getChildByID("left-button-menu")) {
-            menu->addChild(playerButton(this, menu_selector(FxPauseLayer::onUtils)));
-            menu->updateLayout();
-        } else {
-            this->addChild(floatingButton(this, menu_selector(FxPauseLayer::onUtils)), 100);
-        }
+        hideGameFlashNode();
+        PauseAction const actions[] = {
+            {"GJ_playBtn2_001.png", "LANJUT", menu_selector(FxPauseLayer::onCustomResume)},
+            {"GJ_practiceBtn_001.png", "PRACTICE", menu_selector(FxPauseLayer::onCustomPractice)},
+            {"GJ_editBtn_001.png", "EDIT", menu_selector(FxPauseLayer::onCustomEdit)},
+            {"GJ_closeBtn_001.png", "KELUAR", menu_selector(FxPauseLayer::onCustomQuit)},
+            {"GJ_menuBtn_001.png", "FX", menu_selector(FxPauseLayer::onUtils)},
+        };
+        installCustomPauseMenu(this, actions, menu_selector(FxPauseLayer::onCustomPanel));
     }
     void onUtils(CCObject*) { toggleMenu(); }
+    void onCustomPanel(CCObject*) {}
+    void onCustomResume(CCObject* sender) {
+        restoreGameFlashNode();
+        PauseLayer::onResume(sender);
+    }
+    void onCustomPractice(CCObject* sender) {
+        restoreGameFlashNode();
+        PauseLayer::onPracticeMode(sender);
+    }
+    void onCustomEdit(CCObject* sender) {
+        restoreGameFlashNode();
+        PauseLayer::onTryEdit(sender);
+    }
+    void onCustomQuit(CCObject* sender) {
+        restoreGameFlashNode();
+        PauseLayer::tryQuit(sender);
+    }
 };
 
 class $modify(CCParticleSystemQuad) {
