@@ -9,7 +9,12 @@
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/CCMotionStreak.hpp>
 #include <Geode/modify/CCCircleWave.hpp>
-#include <Geode/modify/CCTransitionScene.hpp>
+#include <Geode/modify/CCBlink.hpp>
+#include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/GJEffectManager.hpp>
+#include <Geode/modify/EffectGameObject.hpp>
+#include <Geode/modify/ShaderLayer.hpp>
+#include <set>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayerObject.hpp>
 #include <Geode/modify/HardStreak.hpp>
@@ -20,16 +25,20 @@ using namespace geode::prelude;
 struct Option { char const* key; char const* name; int tab; };
 
 static Option const OPTIONS[] = {
+    {"glow", "Glow Objek Mati", 0},
+    {"pulse", "Pulse Mati", 0},
+    {"color", "Ubah Warna Mati", 0},
+    {"shader", "Shader Mati", 0},
     {"particle", "Partikel Mati", 0},
     {"trail", "Trail Mati", 0},
     {"wave", "Trail Wave Mati", 0},
     {"circle", "Lingkaran Mati", 0},
     {"death", "Efek Mati/Spawn Off", 0},
     {"shake", "Guncangan Mati", 1},
-    {"transition", "Transisi Mati", 1},
     {"button", "Animasi Tombol Mati", 1},
     {"rotate", "Putaran Mati", 1},
     {"frames", "Animasi Frame Mati", 1},
+    {"blink", "Kedipan Mati", 1},
 };
 
 static bool off(char const* key) {
@@ -38,7 +47,7 @@ static bool off(char const* key) {
 
 class FxPopup : public Popup {
     static constexpr float W = 150.f;
-    static constexpr float H = 160.f;
+    static constexpr float H = 195.f;
 
     CCNode* m_tabs[2] = {};
     CCLayerColor* m_tabBg[2] = {};
@@ -202,10 +211,10 @@ static CCMenu* floatingButton(CCObject* target, SEL_MenuHandler handler) {
     return menu;
 }
 
-// F hanya berfungsi di dalam level
+// F (PC) membuka panel di layar mana saja
 $on_mod(Loaded) {
     listenForKeybindSettingPresses("open-menu", [](Keybind const&, bool down, bool repeat, double) {
-        if (down && !repeat && PlayLayer::get()) toggleMenu();
+        if (down && !repeat) toggleMenu();
     });
 }
 
@@ -258,11 +267,6 @@ class $modify(CCCircleWave) {
     void draw() { if (!off("circle")) CCCircleWave::draw(); }
 };
 
-class $modify(CCTransitionScene) {
-    bool initWithDuration(float t, CCScene* scene) {
-        return CCTransitionScene::initWithDuration(off("transition") ? 0.f : t, scene);
-    }
-};
 
 class $modify(GJBaseGameLayer) {
     void shakeCamera(float a, float b, float c) {
@@ -294,4 +298,43 @@ class $modify(CCRotateBy) {
 // animasi ganti-frame
 class $modify(CCAnimate) {
     void update(float t) { if (!off("frames")) CCAnimate::update(t); }
+};
+
+// kedipan
+class $modify(CCBlink) {
+    void update(float t) { if (!off("blink")) CCBlink::update(t); }
+};
+
+// glow objek, berlaku saat level dimuat ulang
+class $modify(PlayLayer) {
+    void addObject(GameObject* object) {
+        if (off("glow")) object->m_hasNoGlow = true;
+        PlayLayer::addObject(object);
+    }
+};
+
+// pulse: warna dikembalikan tanpa campuran pulse
+class $modify(GJEffectManager) {
+    cocos2d::ccColor3B colorForPulseEffect(cocos2d::ccColor3B const& color, PulseEffectAction* action) {
+        if (off("pulse")) return color;
+        return GJEffectManager::colorForPulseEffect(color, action);
+    }
+};
+
+// trigger warna dan pulse tidak dijalankan
+class $modify(EffectGameObject) {
+    void triggerObject(GJBaseGameLayer* layer, int uniqueID, gd::vector<int> const* remapKeys) {
+        static std::set<int> const colorIDs = {29, 30, 104, 105, 221, 717, 718, 743, 744, 899, 900, 915};
+        if (off("color") && colorIDs.count(m_objectID)) return;
+        if (off("pulse") && m_objectID == 1006) return;
+        EffectGameObject::triggerObject(layer, uniqueID, remapKeys);
+    }
+};
+
+// shader: gambar layer tanpa efek shader
+class $modify(ShaderLayer) {
+    void visit() {
+        if (off("shader")) CCNode::visit();
+        else ShaderLayer::visit();
+    }
 };

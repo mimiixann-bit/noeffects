@@ -6,9 +6,9 @@
   },
   "id": "myname.no-effects",
   "name": "No Effects",
-  "version": "v1.6.0",
+  "version": "v1.8.0",
   "developer": "myname",
-  "description": "Mematikan partikel, guncangan, trail, efek lingkaran, dan transisi.",
+  "description": "Mematikan sebagian efek dan animasi.",
   "settings": {
     "open-menu": {
       "type": "keybind",
