@@ -19,12 +19,14 @@
 #include <Geode/modify/CCJumpBy.hpp>
 #include <Geode/modify/CCBezierBy.hpp>
 #include <Geode/modify/CCOrbitCamera.hpp>
+#include <Geode/modify/CCNode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/GJEffectManager.hpp>
 #include <Geode/modify/EffectGameObject.hpp>
 #include <set>
 #include <cstring>
+#include <unordered_map>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayerObject.hpp>
 #include <Geode/modify/HardStreak.hpp>
@@ -50,6 +52,7 @@ static Option const OPTIONS[] = {
     {"complete", "Efek Tamat Mati", 0},
     {"triggers", "Semua Trigger Level Mati", 0},
     {"player-freeze", "Freeze Player 0 Derajat", 1},
+    {"object-motion", "Gerak Semua Objek Level Mati", 1},
     {"object-rotation", "Rotasi Objek Level Mati", 1},
     {"shake", "Guncangan Mati", 1},
     {"button", "Animasi Tombol Mati", 1},
@@ -69,6 +72,17 @@ static bool off(char const* key) {
     // Full-screen flashes can freeze on screen when the game is paused.
     bool defaultOff = std::strcmp(key, "flash") == 0;
     return Mod::get()->getSavedValue<bool>(key, defaultOff);
+}
+
+static std::unordered_map<cocos2d::CCNode*, cocos2d::CCPoint> g_objectPositions;
+
+static bool frozenObjectPosition(cocos2d::CCNode* node, cocos2d::CCPoint& position) {
+    if (!off("object-motion") || !typeinfo_cast<GameObject*>(node) ||
+        typeinfo_cast<PlayerObject*>(node)) return false;
+    auto it = g_objectPositions.find(node);
+    if (it == g_objectPositions.end()) return false;
+    position = it->second;
+    return true;
 }
 
 class FxPopup : public Popup {
@@ -286,6 +300,26 @@ class $modify(CCLightning) {
     void draw() { if (!off("flash")) CCLightning::draw(); }
 };
 
+class $modify(CCNode) {
+    void setPosition(cocos2d::CCPoint const& position) override {
+        cocos2d::CCPoint frozen;
+        if (frozenObjectPosition(this, frozen)) {
+            CCNode::setPosition(frozen);
+            return;
+        }
+        CCNode::setPosition(position);
+    }
+
+    void setPosition(float x, float y) override {
+        cocos2d::CCPoint frozen;
+        if (frozenObjectPosition(this, frozen)) {
+            CCNode::setPosition(frozen);
+            return;
+        }
+        CCNode::setPosition(x, y);
+    }
+};
+
 
 class $modify(GJBaseGameLayer) {
     void shakeCamera(float a, float b, float c) {
@@ -314,6 +348,9 @@ class $modify(PlayerObject) {
         PlayerObject::update(dt);
         if (off("player-freeze")) this->setRotation(0.f);
     }
+    void setRotation(float rotation) override {
+        PlayerObject::setRotation(off("player-freeze") ? 0.f : rotation);
+    }
     void playDeathEffect() { if (!off("death")) PlayerObject::playDeathEffect(); }
     void playSpawnEffect() { if (!off("death")) PlayerObject::playSpawnEffect(); }
     void playCompleteEffect(bool noEffects, bool instant) {
@@ -331,6 +368,11 @@ class $modify(PlayerObject) {
 };
 
 class $modify(PlayLayer) {
+    bool init(GJGameLevel* level, bool dontCreateObjects) override {
+        g_objectPositions.clear();
+        return PlayLayer::init(level, dontCreateObjects);
+    }
+
     void spawnFirework() {
         if (!off("complete")) PlayLayer::spawnFirework();
     }
@@ -343,7 +385,7 @@ class $modify(GameObject) {
     };
 
     void setRotation(float rotation) override {
-        if (!off("object-rotation")) {
+        if (typeinfo_cast<PlayerObject*>(this) || !off("object-rotation")) {
             m_fields->hasFrozenRotation = false;
             GameObject::setRotation(rotation);
             return;
@@ -353,6 +395,19 @@ class $modify(GameObject) {
             m_fields->hasFrozenRotation = true;
         }
         GameObject::setRotation(m_fields->frozenRotation);
+    }
+
+    void setRRotation(float rotation) override {
+        if (!typeinfo_cast<PlayerObject*>(this) && off("object-rotation")) {
+            GameObject::setRRotation(m_fields->hasFrozenRotation ? m_fields->frozenRotation : rotation);
+            return;
+        }
+        m_fields->hasFrozenRotation = false;
+        GameObject::setRRotation(rotation);
+    }
+
+    void addRotation(float rotation) {
+        if (typeinfo_cast<PlayerObject*>(this) || !off("object-rotation")) GameObject::addRotation(rotation);
     }
 
     void playShineEffect() {
@@ -432,8 +487,9 @@ class $modify(CCTintBy) {
 // glow objek, berlaku saat level dimuat ulang
 class $modify(PlayLayer) {
     void addObject(GameObject* object) {
-        if (off("glow")) object->m_hasNoGlow = true;
+        if (object && off("glow")) object->m_hasNoGlow = true;
         PlayLayer::addObject(object);
+        if (object) g_objectPositions[object] = object->getPosition();
     }
 };
 
