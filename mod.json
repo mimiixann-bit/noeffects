@@ -2,17 +2,21 @@
   "geode": "6.1.0",
   "gd": {
     "win": "2.2091",
-    "android": "2.2091"
+    "android": "2.2091",
+    "ios": "2.2091"
   },
   "id": "myname.no-effects",
-  "name": "No Effects",
-  "version": "v1.11.0",
+  "name": "Fuckyorname Utils",
+  "version": "v1.70.0",
   "developer": "myname",
-  "description": "Toggle per kategori untuk efek, aksi Cocos, trigger level, dan animasi player.",
+  "description": "300 visual controls plus live player controls and runtime orb spawning in GD Physics.",
+  "resources": {
+    "sprites": ["resources/utils-button.png", "resources/ui-square.png"]
+  },
   "settings": {
     "open-menu": {
       "type": "keybind",
-      "name": "Buka fuckyyorname utils",
+      "name": "Open Fuckyorname Utils",
       "default": "F"
     }
   }
