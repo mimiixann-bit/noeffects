@@ -1090,6 +1090,8 @@ static bool playerParticleOff(cocos2d::CCParticleSystemQuad* particle, bool* pla
 
 static void setPopupTreeOpacity(CCNode* node, GLubyte opacity);
 
+#include <chrono>
+
 // ===== Tema kaca & Frosted Glass Engine =====
 struct UiTheme { char const* name; ccColor3B bg, side, surface, accent, accent2, text, muted; };
 
@@ -1397,7 +1399,7 @@ static CCGLProgram* gaussianProgram() {
 
 // render texture dipakai ulang tiap frame (tidak dibuat baru terus)
 struct GlassCapture {
-    Ref<CCRenderTexture> full, half, a, b;
+    Ref<CCRenderTexture> full, half, a, b, out[2];
 
     bool init() {
         auto const win = CCDirector::get()->getWinSize();
@@ -1407,36 +1409,46 @@ struct GlassCapture {
         half = CCRenderTexture::create(w / 2, h / 2);
         a = CCRenderTexture::create(w / 4, h / 4);
         b = CCRenderTexture::create(w / 4, h / 4);
-        if (!full || !half || !a || !b) return false;
+        out[0] = CCRenderTexture::create(w / 4, h / 4);
+        out[1] = CCRenderTexture::create(w / 4, h / 4);
+        if (!full || !half || !a || !b || !out[0] || !out[1]) return false;
         // wajib linear, kalau nearest hasilnya kotak-kotak
-        for (CCRenderTexture* rt : {full.data(), half.data(), a.data(), b.data()})
+        for (CCRenderTexture* rt : {full.data(), half.data(), a.data(), b.data(), out[0].data(), out[1].data()})
             rt->getSprite()->getTexture()->setAntiAliasTexParameters();
         return true;
     }
 
-    bool render() {
+    static void draw(CCRenderTexture* from, CCRenderTexture* to, float width, CCGLProgram* shader) {
+        to->beginWithClear(0.f, 0.f, 0.f, 1.f);
+        auto s = blurSample(from, width);
+        s->setBlendFunc({GL_ONE, GL_ZERO});
+        if (shader) s->setShaderProgram(shader);
+        s->visit();
+        sealAlpha();
+        to->end();
+    }
+
+    // tahap 1: gambar ulang scene lalu kecilkan
+    bool grab() {
         auto const win = CCDirector::get()->getWinSize();
         auto scene = CCDirector::get()->getRunningScene();
-        auto prog = gaussianProgram();
-        if (!scene || !prog) return false;
+        if (!scene || !gaussianProgram()) return false;
 
         full->beginWithClear(0.f, 0.f, 0.f, 1.f);
         scene->visit();
         sealAlpha();
         full->end();
 
-        auto draw = [](CCRenderTexture* from, CCRenderTexture* to, float width, CCGLProgram* shader) {
-            to->beginWithClear(0.f, 0.f, 0.f, 1.f);
-            auto s = blurSample(from, width);
-            s->setBlendFunc({GL_ONE, GL_ZERO});
-            if (shader) s->setShaderProgram(shader);
-            s->visit();
-            sealAlpha();
-            to->end();
-        };
         draw(full, half, win.width / 2.f, nullptr);
         draw(half, a, win.width / 4.f, nullptr);
+        return true;
+    }
 
+    // tahap 2: blur, lalu simpan ke buffer hasil
+    void soften(int target) {
+        auto const win = CCDirector::get()->getWinSize();
+        auto prog = gaussianProgram();
+        if (!prog) return;
         auto tex = a->getSprite()->getTexture();
         float const tx = 1.f / tex->getPixelsWide(), ty = 1.f / tex->getPixelsHigh();
         auto const loc = prog->getUniformLocationForName("u_step");
@@ -1449,7 +1461,7 @@ struct GlassCapture {
             prog->setUniformLocationWith2f(loc, 0.f, ty * spread);
             draw(b, a, win.width / 4.f, prog);
         }
-        return true;
+        draw(a, out[target], win.width / 4.f, nullptr);
     }
 };
 
@@ -1459,15 +1471,20 @@ class GlassBackdrop : public CCNode {
     CCSprite* m_image = nullptr;
     CCLayerColor* m_veil = nullptr;
     GlassCapture m_capture;
+    CCSprite* m_next = nullptr;
+    int m_front = 0;
+    float m_alpha = 0.f, m_mix = 1.f, m_wait = 0.f, m_interval = .05f;
+    bool m_dirty = false, m_pending = false;
 
 public:
     // dipanggil sebelum popup masuk scene, supaya popup tidak ikut ter-blur.
-    // Di dalam level, blur dihitung ulang lewat refresh() saat gameplay bergerak.
+    // Di dalam level, blur dihitung ulang lewat step() saat gameplay bergerak.
     static GlassBackdrop* create(CCNode* panel) {
         if (!frostedEnabled()) return nullptr;
         GlassCapture capture;
-        if (!panel || !capture.init() || !capture.render()) return nullptr;
-        auto image = blurSample(capture.a, CCDirector::get()->getWinSize().width);
+        if (!panel || !capture.init() || !capture.grab()) return nullptr;
+        capture.soften(0);
+        auto image = blurSample(capture.out[0], CCDirector::get()->getWinSize().width);
         auto ret = new GlassBackdrop();
         ret->autorelease();
         ret->m_panel = panel;
@@ -1479,6 +1496,9 @@ public:
         auto clip = CCClippingNode::create(ret->m_stencil);
         clip->setAlphaThreshold(.1f);
         clip->addChild(image);
+        ret->m_next = blurSample(capture.out[0], CCDirector::get()->getWinSize().width);
+        ret->m_next->setOpacity(0);
+        clip->addChild(ret->m_next);
         auto const win = CCDirector::get()->getWinSize();
         ret->m_veil = CCLayerColor::create({235, 240, 255, 0}, win.width, win.height);
         clip->addChild(ret->m_veil);
@@ -1487,11 +1507,34 @@ public:
         return ret;
     }
 
-    // popup disembunyikan sebentar supaya tidak ikut ter-blur
-    void refresh(CCNode* popup) {
-        popup->setVisible(false);
-        m_capture.render();
-        popup->setVisible(true);
+    // dipanggil tiap frame. Beban dibagi: satu frame mengambil gambar, frame
+    // berikutnya mem-blur, lalu hasil baru di-crossfade supaya tidak patah-patah.
+    void step(CCNode* popup, float dt, bool moved) {
+        m_dirty = m_dirty || moved;
+        m_wait += dt;
+        m_mix = std::min(1.f, m_mix + dt / m_interval);
+
+        if (m_pending) {
+            m_pending = false;
+            m_front = 1 - m_front;
+            m_capture.soften(m_front);
+            m_next->setTexture(m_capture.out[m_front]->getSprite()->getTexture());
+            m_mix = 0.f;
+        } else if (m_dirty && m_mix >= 1.f && m_wait >= m_interval) {
+            // buffer depan pindah ke belakang sebelum buffer satunya ditimpa
+            m_image->setTexture(m_capture.out[m_front]->getSprite()->getTexture());
+            auto const start = std::chrono::steady_clock::now();
+            popup->setVisible(false); // popup tidak ikut ter-blur
+            bool const ok = m_capture.grab();
+            popup->setVisible(true);
+            float const cost = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+            // device lambat otomatis lebih jarang: 20x sampai 5x per detik
+            m_interval = std::clamp(cost * 12.f, .05f, .2f);
+            m_pending = ok;
+            m_dirty = !ok;
+            m_wait = 0.f;
+        }
+        this->follow(m_alpha);
     }
 
     void follow(float alpha) {
@@ -1502,7 +1545,9 @@ public:
         m_stencil->setScaleX((hi.x - lo.x) / size.width);
         m_stencil->setScaleY((hi.y - lo.y) / size.height);
         float const a = std::clamp(alpha, 0.f, 1.f);
+        m_alpha = a;
         m_image->setOpacity(static_cast<GLubyte>(255.f * a));
+        m_next->setOpacity(static_cast<GLubyte>(255.f * a * m_mix));
         m_veil->setOpacity(static_cast<GLubyte>(12.f * a));
     }
 };
@@ -1952,7 +1997,7 @@ private:
         uiText(m_mainLayer, "Fuckyorname", brandX, H - 14.f, 10.f, 0.f, 90.f, g_theme.accent);
 #else
         uiText(m_mainLayer, "Fuckyorname", SIDE / 2.f + 2.f, H - 15.f, 9.f, .5f, SIDE - 16.f, g_theme.accent);
-        uiText(m_mainLayer, "UTILS v1.73.2", SIDE / 2.f + 2.f, H - 24.5f, 4.8f, .5f, 50.f, WHITE);
+        uiText(m_mainLayer, "UTILS v1.73.4", SIDE / 2.f + 2.f, H - 24.5f, 4.8f, .5f, 50.f, WHITE);
         uiLine(m_mainLayer, 12.f, H - 35.f, SIDE - 20.f, 0.6f);
 #endif
         m_titleLabel = uiText(m_mainLayer, "", 12.f, H - 25.f, 6.f);
@@ -2753,6 +2798,7 @@ private:
             this->buildOptionRows(tab);
             registerCustomMenuTree(m_tabs[tab]);
             m_tabs[tab]->scrollToTop();
+            m_smoothReady[tab] = false;
 #ifndef GEODE_IS_MOBILE
             m_tabOpacityCache.rebuild(m_tabs[tab]);
 #endif
@@ -3173,8 +3219,40 @@ public:
         this->refreshScrollbars();
     }
 
+    bool m_firstTick = true;
+    bool m_smoothReady[4] = {};
+    float m_smoothY[4] = {};
+
+    // roda mouse melompat per langkah; lompatan itu diluncurkan pelan ke tujuannya
+    float m_smoothTarget[4] = {};
+    void smoothScroll(float dt) {
+#ifndef GEODE_IS_MOBILE
+        int const tab = Mod::get()->getSavedValue<int>("last-tab", 0);
+        if (tab < 0 || tab >= 4 || !m_tabs[tab]) return;
+        auto content = m_tabs[tab]->m_contentLayer;
+        float const y = content->getPositionY();
+        if (!m_smoothReady[tab]) {
+            m_smoothReady[tab] = true;
+            m_smoothY[tab] = m_smoothTarget[tab] = y;
+            return;
+        }
+        // posisi diubah input sejak frame lalu: geser tujuannya sebesar perubahan itu
+        float const delta = y - m_smoothY[tab];
+        if (std::abs(delta) > .01f) {
+            float const minY = std::min(0.f, m_tabs[tab]->getContentHeight() - content->getContentHeight());
+            m_smoothTarget[tab] = std::clamp(m_smoothTarget[tab] + delta, minY, 0.f);
+        }
+        float next = m_smoothY[tab] + (m_smoothTarget[tab] - m_smoothY[tab]) * (1.f - std::exp(-18.f * dt));
+        if (std::abs(m_smoothTarget[tab] - next) < .05f) next = m_smoothTarget[tab];
+        m_smoothY[tab] = next;
+        content->setPositionY(next);
+#endif
+    }
+
     void update(float dt) override {
-        dt = std::clamp(dt, 0.f, .05f);
+        dt = m_firstTick ? 0.f : std::clamp(dt, 0.f, .05f);
+        m_firstTick = false;
+        this->smoothScroll(dt);
         this->refreshScrollbars();
         if (m_animating) {
             m_animTime = std::min(1.f, m_animTime + dt / (m_closing ? .22f : .38f));
@@ -3416,8 +3494,10 @@ public:
         m_mainLayer->setPosition({m_popupTarget.x, m_popupTarget.y + 12.f});
     }
 
+    bool m_firstTick = true;
     void update(float dt) override {
         if (!m_popupAnimating) return;
+        if (m_firstTick) { m_firstTick = false; return; }
         m_popupAnimTime = std::min(1.f, m_popupAnimTime + std::clamp(dt, 0.f, .05f) / (m_popupClosing ? .2f : .34f));
         float const t = m_popupAnimTime;
         float const progress = m_popupClosing ? 1.f - smoothStep(t) : easeOutQuint(t);
@@ -6888,7 +6968,9 @@ private:
     }
 
 public:
+    bool m_firstTick = true;
     void update(float dt) override {
+        if (m_firstTick) { m_firstTick = false; return; }
         if (m_openTime < 1.f) {
             m_openTime = std::min(1.f, m_openTime + std::clamp(dt, 0.f, .05f) / .34f);
             m_mainLayer->setScale(.86f + .06f * easeOutQuint(m_openTime));
@@ -9463,7 +9545,6 @@ class $modify(EffectGameObject) {
 // Frame advance membekukan CCScheduler, tetapi layar tetap digambar.
 // Jadi popup mod ini digerakkan dari drawScene memakai jam asli.
 #include <Geode/modify/CCDirector.hpp>
-#include <chrono>
 
 // kumpulkan posisi semua tombol yang terlihat di kolom paling kanan
 static void collectRightButtons(CCNode* node, CCNode* ignore, float minX, std::vector<CCPoint>& out) {
@@ -9511,21 +9592,22 @@ class $modify(FxGuiClock, CCDirector) {
     void drawScene() {
         using Clock = std::chrono::steady_clock;
         static auto last = Clock::now();
-        static float sinceBlur = 0.f;
+        static float sinceAlign = 0.f;
         static CCPoint lastPlayer = {0.f, 0.f};
 
         auto const now = Clock::now();
-        float const dt = std::min(.05f, std::chrono::duration<float>(now - last).count());
+        float const dt = std::min(1.f / 30.f, std::chrono::duration<float>(now - last).count());
         last = now;
-        sinceBlur += dt;
+        sinceAlign += dt;
 
         bool moved = false;
-        if (auto play = PlayLayer::get(); play && play->m_player1 && sinceBlur >= 1.f / 30.f) {
+        if (auto play = PlayLayer::get(); play && play->m_player1) {
             auto const pos = play->m_player1->getPosition();
             moved = pos.x != lastPlayer.x || pos.y != lastPlayer.y;
             lastPlayer = pos;
         }
-        if (moved) sinceBlur = 0.f;
+        bool const align = sinceAlign >= .1f;
+        if (align) sinceAlign = 0.f;
 
         if (auto scene = this->getRunningScene(); scene && scene->getChildren()) {
             // salin dulu: update() bisa menutup popup dan mengubah daftar anak
@@ -9538,17 +9620,17 @@ class $modify(FxGuiClock, CCDirector) {
             for (auto const& ref : popups) {
                 CCNode* node = ref.data();
                 if (!node->getParent()) continue;
-                if (moved) {
+                if (PlayLayer::get()) {
                     GlassBackdrop* glass = nullptr;
                     if (auto p = dynamic_cast<FxPopup*>(node)) glass = p->glass();
                     else if (auto p = dynamic_cast<AnimatedPlayerPopup*>(node)) glass = p->glass();
                     else if (auto p = dynamic_cast<EditorPopup*>(node)) glass = p->glass();
-                    if (glass) glass->refresh(node);
+                    if (glass) glass->step(node, dt, moved);
                 }
                 node->update(dt);
             }
             // dicek tiap frame karena mod lain bisa menambah tombol belakangan
-            for (unsigned int i = 0; i < scene->getChildrenCount(); ++i) {
+            for (unsigned int i = 0; align && i < scene->getChildrenCount(); ++i) {
                 if (auto pause = typeinfo_cast<PauseLayer*>(scene->getChildren()->objectAtIndex(i)))
                     alignPauseButton(pause);
             }
