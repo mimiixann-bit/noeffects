@@ -1421,7 +1421,7 @@ static CCGLProgram* gaussianProgram() {
 
 // render texture dipakai ulang tiap frame (tidak dibuat baru terus)
 struct GlassCapture {
-    Ref<CCRenderTexture> full, half, a, b;
+    Ref<CCRenderTexture> full, half, a, b, c, d;
 
     bool init() {
         auto const win = CCDirector::get()->getWinSize();
@@ -1431,9 +1431,11 @@ struct GlassCapture {
         half = CCRenderTexture::create(w / 2, h / 2);
         a = CCRenderTexture::create(w / 4, h / 4);
         b = CCRenderTexture::create(w / 4, h / 4);
-        if (!full || !half || !a || !b) return false;
+        c = CCRenderTexture::create(w / 8, h / 8);
+        d = CCRenderTexture::create(w / 8, h / 8);
+        if (!full || !half || !a || !b || !c || !d) return false;
         // wajib linear, kalau nearest hasilnya kotak-kotak
-        for (CCRenderTexture* rt : {full.data(), half.data(), a.data(), b.data()})
+        for (CCRenderTexture* rt : {full.data(), half.data(), a.data(), b.data(), c.data(), d.data()})
             rt->getSprite()->getTexture()->setAntiAliasTexParameters();
         return true;
     }
@@ -1469,17 +1471,27 @@ struct GlassCapture {
         auto prog = gaussianProgram();
         if (!prog) return;
         draw(half, a, win.width / 4.f, nullptr);
-        auto tex = a->getSprite()->getTexture();
-        float const tx = 1.f / tex->getPixelsWide(), ty = 1.f / tex->getPixelsHigh();
+        draw(a, c, win.width / 8.f, nullptr);
+
+        // jarak sampel selalu 1 texel: lebih renggang dari itu hasilnya kotak-kotak.
+        // Blur lebarnya didapat dari resolusi 1/8, yang juga jauh lebih murah.
         auto const loc = prog->getUniformLocationForName("u_step");
-        for (float spread : {2.f, 3.f}) {
+        auto pass = [&](CCRenderTexture* from, CCRenderTexture* to, float width, bool horizontal) {
+            auto tex = from->getSprite()->getTexture();
             prog->use();
-            prog->setUniformLocationWith2f(loc, tx * spread, 0.f);
-            draw(a, b, win.width / 4.f, prog);
-            prog->use();
-            prog->setUniformLocationWith2f(loc, 0.f, ty * spread);
-            draw(b, a, win.width / 4.f, prog);
+            prog->setUniformLocationWith2f(loc,
+                horizontal ? 1.f / tex->getPixelsWide() : 0.f,
+                horizontal ? 0.f : 1.f / tex->getPixelsHigh());
+            draw(from, to, width, prog);
+        };
+        for (int i = 0; i < 3; ++i) {
+            pass(c, d, win.width / 8.f, true);
+            pass(d, c, win.width / 8.f, false);
         }
+        // naikkan lagi ke 1/4 lalu haluskan sekali supaya grid pembesaran hilang
+        draw(c, a, win.width / 4.f, nullptr);
+        pass(a, b, win.width / 4.f, true);
+        pass(b, a, win.width / 4.f, false);
     }
 };
 
@@ -2005,7 +2017,7 @@ private:
         uiText(m_mainLayer, "Fuckyorname", brandX, H - 14.f, 10.f, 0.f, 90.f, g_theme.accent);
 #else
         uiText(m_mainLayer, "Fuckyorname", SIDE / 2.f + 2.f, H - 15.f, 9.f, .5f, SIDE - 16.f, g_theme.accent);
-        uiText(m_mainLayer, "UTILS v1.73.5", SIDE / 2.f + 2.f, H - 24.5f, 4.8f, .5f, 50.f, WHITE);
+        uiText(m_mainLayer, "UTILS v1.73.6", SIDE / 2.f + 2.f, H - 24.5f, 4.8f, .5f, 50.f, WHITE);
         uiLine(m_mainLayer, 12.f, H - 35.f, SIDE - 20.f, 0.6f);
 #endif
         m_titleLabel = uiText(m_mainLayer, "", 12.f, H - 25.f, 6.f);
