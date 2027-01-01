@@ -1,3 +1,5 @@
+#include <map>
+#include <string_view>
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
@@ -536,7 +538,25 @@ static bool isVisualBlackoutOption(char const* key) {
     return visualKeys.contains(key);
 }
 
+static std::map<std::string, bool, std::less<>> g_flagCache;
+
+static void setFlag(std::string const& key, bool value) {
+    Mod::get()->setSavedValue<bool>(key, value);
+    g_flagCache.clear();
+}
+
+static bool potato() { return Mod::get()->getSavedValue<bool>("ui-potato", false); }
+
+static bool readOff(char const* key);
 static bool off(char const* key) {
+    auto const found = g_flagCache.find(std::string_view(key));
+    if (found != g_flagCache.end()) return found->second;
+    bool const value = readOff(key);
+    g_flagCache.emplace(key, value);
+    return value;
+}
+
+static bool readOff(char const* key) {
     // Full-screen flashes can freeze on screen when the game is paused.
     bool defaultOff = std::strcmp(key, "flash") == 0;
     if (std::strcmp(key, "visual-blackout") == 0) {
@@ -550,9 +570,9 @@ static bool off(char const* key) {
 static void materializeVisualBlackout() {
     if (!Mod::get()->getSavedValue<bool>("visual-blackout", false)) return;
     for (auto const& option : OPTIONS) {
-        if (isVisualBlackoutOption(option.key)) Mod::get()->setSavedValue<bool>(option.key, true);
+        if (isVisualBlackoutOption(option.key)) setFlag(option.key, true);
     }
-    Mod::get()->setSavedValue<bool>("visual-blackout", false);
+    setFlag("visual-blackout", false);
 }
 
 static bool useIndonesian() {
@@ -654,13 +674,13 @@ static void setOptionTab(int tab, bool disabled) {
     materializeVisualBlackout();
     for (auto const& option : OPTIONS) {
         if (option.tab == tab && std::strcmp(option.key, "visual-blackout") != 0) {
-            Mod::get()->setSavedValue<bool>(option.key, disabled);
+            setFlag(option.key, disabled);
         }
     }
 }
 
 static void setVisualBlackout(bool disabled) {
-    Mod::get()->setSavedValue<bool>("visual-blackout", disabled);
+    setFlag("visual-blackout", disabled);
 }
 
 static void applyPhysicsPreset(int preset) {
@@ -672,16 +692,16 @@ static void applyPhysicsPreset(int preset) {
         case 2: speed = 1.5; jump = 75.0; gravity = 1.1; break;
         case 3: speed = 2.0; jump = 100.0; gravity = 1.45; break;
         case 4: speed = 1.0; jump = 45.0; gravity = .9; yAmount = 35.0; backJump = true; breakY = true; break;
-        case 5: Mod::get()->setSavedValue<bool>("physics-enabled", false); return;
+        case 5: setFlag("physics-enabled", false); return;
         default: break;
     }
-    Mod::get()->setSavedValue<bool>("physics-enabled", true);
+    setFlag("physics-enabled", true);
     Mod::get()->setSavedValue<double>("physics-speed", speed);
     Mod::get()->setSavedValue<double>("physics-jump", jump);
     Mod::get()->setSavedValue<double>("physics-gravity", gravity);
     Mod::get()->setSavedValue<double>("physics-y-amount", yAmount);
-    Mod::get()->setSavedValue<bool>("physics-back-jump", backJump);
-    Mod::get()->setSavedValue<bool>("physics-y-break", breakY);
+    setFlag("physics-back-jump", backJump);
+    setFlag("physics-y-break", breakY);
     Mod::get()->setSavedValue<int>("physics-target", 2);
     Mod::get()->setSavedValue<int>("physics-y-mode", 0);
     Mod::get()->setSavedValue<int>("physics-preset", preset);
@@ -888,6 +908,8 @@ static std::unordered_set<cocos2d::CCNode*> g_customMenuNodes;
 static void registerCustomMenuTree(cocos2d::CCNode* node) {
     if (!plausibleNodePointer(node)) return;
     g_customMenuNodes.insert(node);
+    // potato mode: tombol tidak membesar saat ditekan
+    if (auto item = potato() ? typeinfo_cast<CCMenuItemSpriteExtra*>(node) : nullptr) item->m_scaleMultiplier = 1.f;
     auto children = node->getChildren();
     if (!children) return;
     for (unsigned int i = 0; i < children->count(); ++i) {
@@ -1115,7 +1137,7 @@ static constexpr bool kMobile = false;
 
 // true = frosted glass (blur sekali saat dibuka), false = transparan tanpa blur
 static bool frostedEnabled() {
-    return Mod::get()->getSavedValue<bool>("ui-frosted", true);
+    return !potato() && Mod::get()->getSavedValue<bool>("ui-frosted", true);
 }
 
 static GLubyte faded(int alpha) { return static_cast<GLubyte>(std::clamp(static_cast<int>(alpha * g_opacity), 0, 255)); }
@@ -1399,7 +1421,7 @@ static CCGLProgram* gaussianProgram() {
 
 // render texture dipakai ulang tiap frame (tidak dibuat baru terus)
 struct GlassCapture {
-    Ref<CCRenderTexture> full, half, a, b, out[2];
+    Ref<CCRenderTexture> full, half, a, b;
 
     bool init() {
         auto const win = CCDirector::get()->getWinSize();
@@ -1409,11 +1431,9 @@ struct GlassCapture {
         half = CCRenderTexture::create(w / 2, h / 2);
         a = CCRenderTexture::create(w / 4, h / 4);
         b = CCRenderTexture::create(w / 4, h / 4);
-        out[0] = CCRenderTexture::create(w / 4, h / 4);
-        out[1] = CCRenderTexture::create(w / 4, h / 4);
-        if (!full || !half || !a || !b || !out[0] || !out[1]) return false;
+        if (!full || !half || !a || !b) return false;
         // wajib linear, kalau nearest hasilnya kotak-kotak
-        for (CCRenderTexture* rt : {full.data(), half.data(), a.data(), b.data(), out[0].data(), out[1].data()})
+        for (CCRenderTexture* rt : {full.data(), half.data(), a.data(), b.data()})
             rt->getSprite()->getTexture()->setAntiAliasTexParameters();
         return true;
     }
@@ -1440,20 +1460,19 @@ struct GlassCapture {
         full->end();
 
         draw(full, half, win.width / 2.f, nullptr);
-        draw(half, a, win.width / 4.f, nullptr);
         return true;
     }
 
     // tahap 2: blur, lalu simpan ke buffer hasil
-    void soften(int target) {
+    void soften() {
         auto const win = CCDirector::get()->getWinSize();
         auto prog = gaussianProgram();
         if (!prog) return;
+        draw(half, a, win.width / 4.f, nullptr);
         auto tex = a->getSprite()->getTexture();
         float const tx = 1.f / tex->getPixelsWide(), ty = 1.f / tex->getPixelsHigh();
         auto const loc = prog->getUniformLocationForName("u_step");
-        // 3 putaran (dulu 6) supaya ringan dijalankan setiap frame
-        for (float spread : {1.5f, 2.5f, 2.f}) {
+        for (float spread : {2.f, 3.f}) {
             prog->use();
             prog->setUniformLocationWith2f(loc, tx * spread, 0.f);
             draw(a, b, win.width / 4.f, prog);
@@ -1461,7 +1480,6 @@ struct GlassCapture {
             prog->setUniformLocationWith2f(loc, 0.f, ty * spread);
             draw(b, a, win.width / 4.f, prog);
         }
-        draw(a, out[target], win.width / 4.f, nullptr);
     }
 };
 
@@ -1471,9 +1489,7 @@ class GlassBackdrop : public CCNode {
     CCSprite* m_image = nullptr;
     CCLayerColor* m_veil = nullptr;
     GlassCapture m_capture;
-    CCSprite* m_next = nullptr;
-    int m_front = 0;
-    float m_alpha = 0.f, m_mix = 1.f, m_wait = 0.f, m_interval = .05f;
+    float m_alpha = 0.f, m_wait = 0.f, m_interval = .1f;
     bool m_dirty = false, m_pending = false;
 
 public:
@@ -1483,8 +1499,8 @@ public:
         if (!frostedEnabled()) return nullptr;
         GlassCapture capture;
         if (!panel || !capture.init() || !capture.grab()) return nullptr;
-        capture.soften(0);
-        auto image = blurSample(capture.out[0], CCDirector::get()->getWinSize().width);
+        capture.soften();
+        auto image = blurSample(capture.a, CCDirector::get()->getWinSize().width);
         auto ret = new GlassBackdrop();
         ret->autorelease();
         ret->m_panel = panel;
@@ -1496,9 +1512,6 @@ public:
         auto clip = CCClippingNode::create(ret->m_stencil);
         clip->setAlphaThreshold(.1f);
         clip->addChild(image);
-        ret->m_next = blurSample(capture.out[0], CCDirector::get()->getWinSize().width);
-        ret->m_next->setOpacity(0);
-        clip->addChild(ret->m_next);
         auto const win = CCDirector::get()->getWinSize();
         ret->m_veil = CCLayerColor::create({235, 240, 255, 0}, win.width, win.height);
         clip->addChild(ret->m_veil);
@@ -1507,34 +1520,25 @@ public:
         return ret;
     }
 
-    // dipanggil tiap frame. Beban dibagi: satu frame mengambil gambar, frame
-    // berikutnya mem-blur, lalu hasil baru di-crossfade supaya tidak patah-patah.
+    // Beban dibagi: satu frame mengambil gambar, frame berikutnya mem-blur.
+    // Tekstur yang tampil hanya ditulis di tahap blur, jadi tidak pernah setengah jadi.
     void step(CCNode* popup, float dt, bool moved) {
         m_dirty = m_dirty || moved;
         m_wait += dt;
-        m_mix = std::min(1.f, m_mix + dt / m_interval);
-
         if (m_pending) {
             m_pending = false;
-            m_front = 1 - m_front;
-            m_capture.soften(m_front);
-            m_next->setTexture(m_capture.out[m_front]->getSprite()->getTexture());
-            m_mix = 0.f;
-        } else if (m_dirty && m_mix >= 1.f && m_wait >= m_interval) {
-            // buffer depan pindah ke belakang sebelum buffer satunya ditimpa
-            m_image->setTexture(m_capture.out[m_front]->getSprite()->getTexture());
+            m_capture.soften();
+        } else if (m_dirty && m_wait >= m_interval) {
             auto const start = std::chrono::steady_clock::now();
             popup->setVisible(false); // popup tidak ikut ter-blur
-            bool const ok = m_capture.grab();
+            m_pending = m_capture.grab();
             popup->setVisible(true);
             float const cost = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
-            // device lambat otomatis lebih jarang: 20x sampai 5x per detik
-            m_interval = std::clamp(cost * 12.f, .05f, .2f);
-            m_pending = ok;
-            m_dirty = !ok;
+            // device lambat otomatis lebih jarang: 10x sampai 3x per detik
+            m_interval = std::clamp(cost * 20.f, .1f, .33f);
+            m_dirty = false;
             m_wait = 0.f;
         }
-        this->follow(m_alpha);
     }
 
     void follow(float alpha) {
@@ -1547,7 +1551,6 @@ public:
         float const a = std::clamp(alpha, 0.f, 1.f);
         m_alpha = a;
         m_image->setOpacity(static_cast<GLubyte>(255.f * a));
-        m_next->setOpacity(static_cast<GLubyte>(255.f * a * m_mix));
         m_veil->setOpacity(static_cast<GLubyte>(12.f * a));
     }
 };
@@ -1613,6 +1616,11 @@ static void uiLine(CCNode* parent, float x, float y, float w, float h = .5f) {
 
 // latar jendela + sidebar di kiri
 static void uiWindow(CCNode* parent, float w, float h, float side) {
+    if (potato()) { // satu warna penuh, tanpa glow, kaca, atau border
+        uiPut(parent, CCLayerColor::create({g_theme.bg.r, g_theme.bg.g, g_theme.bg.b, 255}, w, h), 0.f, 0.f, -5);
+        if (side >= 8.f) uiPut(parent, CCLayerColor::create({g_theme.side.r, g_theme.side.g, g_theme.side.b, 255}, side, h), 0.f, 0.f, -4);
+        return;
+    }
 #ifdef GEODE_IS_MOBILE
     auto glow = uiBox(w + 3.f, h + 3.f, g_theme.accent, faded(24));
     glow->setScaleMultiplier(.32f);
@@ -1997,7 +2005,7 @@ private:
         uiText(m_mainLayer, "Fuckyorname", brandX, H - 14.f, 10.f, 0.f, 90.f, g_theme.accent);
 #else
         uiText(m_mainLayer, "Fuckyorname", SIDE / 2.f + 2.f, H - 15.f, 9.f, .5f, SIDE - 16.f, g_theme.accent);
-        uiText(m_mainLayer, "UTILS v1.73.4", SIDE / 2.f + 2.f, H - 24.5f, 4.8f, .5f, 50.f, WHITE);
+        uiText(m_mainLayer, "UTILS v1.73.5", SIDE / 2.f + 2.f, H - 24.5f, 4.8f, .5f, 50.f, WHITE);
         uiLine(m_mainLayer, 12.f, H - 35.f, SIDE - 20.f, 0.6f);
 #endif
         m_titleLabel = uiText(m_mainLayer, "", 12.f, H - 25.f, 6.f);
@@ -2332,11 +2340,13 @@ private:
         }
 
         bool const safe = Mod::get()->getSavedValue<bool>("physics-safe-mode", true);
-        float const halfBtn = (width - 4.f) / 2.f;
-        add(chip(safe ? "Safe mode: ON" : "Safe mode: OFF", halfBtn, 15.f, SURFACE,
-            menu_selector(FxPopup::onSafeMode)), halfBtn / 2.f, 33.f, 0);
-        add(chip(frostedEnabled() ? "Frosted glass" : (id ? "Transparan" : "Transparent"), halfBtn, 15.f, SURFACE,
-            menu_selector(FxPopup::onGlassStyle)), halfBtn * 1.5f + 4.f, 33.f, 0);
+        float const third = (width - 8.f) / 3.f;
+        add(chip(safe ? "Safe mode: ON" : "Safe mode: OFF", third, 15.f, SURFACE,
+            menu_selector(FxPopup::onSafeMode)), third / 2.f, 33.f, 0);
+        add(chip(frostedEnabled() ? "Frosted glass" : (id ? "Transparan" : "Transparent"), third, 15.f, SURFACE,
+            menu_selector(FxPopup::onGlassStyle)), third * 1.5f + 4.f, 33.f, 0);
+        add(chip(potato() ? "Potato: ON" : "Potato: OFF", third, 15.f, potato() ? g_theme.accent2 : SURFACE,
+            menu_selector(FxPopup::onPotato)), third * 2.5f + 8.f, 33.f, 0);
         add(chip(id ? "Reset semua toggle" : "Reset all toggles", width, 15.f, DANGER,
             menu_selector(FxPopup::onResetToggles)), width / 2.f, 13.f, 0);
 #else
@@ -2410,7 +2420,7 @@ private:
         add(keyBtn, leftW / 2.f, 64.f, 0);
 
         bool const safe = Mod::get()->getSavedValue<bool>("physics-safe-mode", true);
-        float const halfBtn = (leftW - 4.f) / 2.f;
+        float const halfBtn = (leftW - 8.f) / 3.f;
         auto halfChip = [&](char const* caption, float x, SEL_MenuHandler handler) {
             auto face = uiGlassPanel(halfBtn, 17.f, SURFACE, faded(165), 42);
             auto btn = button(face, halfBtn, 17.f, handler);
@@ -2424,6 +2434,7 @@ private:
         halfChip(safe ? "Safe mode: ON" : "Safe mode: OFF", halfBtn / 2.f, menu_selector(FxPopup::onSafeMode));
         halfChip(frostedEnabled() ? "Frosted glass" : (id ? "Transparan" : "Transparent"),
             halfBtn * 1.5f + 4.f, menu_selector(FxPopup::onGlassStyle));
+        halfChip(potato() ? "Potato: ON" : "Potato: OFF", halfBtn * 2.5f + 8.f, menu_selector(FxPopup::onPotato));
 
         auto resetFace = uiGlassPanel(leftW, 17.f, DANGER, faded(185), 42);
         auto resetBtn = button(resetFace, leftW, 17.f, menu_selector(FxPopup::onResetToggles));
@@ -2629,19 +2640,24 @@ private:
     }
 
     void onGlassStyle(CCObject*) {
-        Mod::get()->setSavedValue<bool>("ui-frosted", !frostedEnabled());
+        setFlag("ui-frosted", !frostedEnabled());
+        this->reloadMenu();
+    }
+
+    void onPotato(CCObject*) {
+        setFlag("ui-potato", !potato());
         this->reloadMenu();
     }
 
     void onSafeMode(CCObject*) {
         bool const safe = Mod::get()->getSavedValue<bool>("physics-safe-mode", true);
-        Mod::get()->setSavedValue<bool>("physics-safe-mode", !safe);
+        setFlag("physics-safe-mode", !safe);
         this->reloadMenu();
     }
 
     void onResetToggles(CCObject*) {
         for (auto const& option : OPTIONS) {
-            Mod::get()->setSavedValue<bool>(option.key, std::strcmp(option.key, "flash") == 0);
+            setFlag(option.key, std::strcmp(option.key, "flash") == 0);
         }
         this->reloadMenu();
     }
@@ -2776,7 +2792,8 @@ private:
         m_tipAlpha = 0.f;
         if (m_hoverCard) m_hoverCard->setVisible(false);
         Mod::get()->setSavedValue<int>("last-tab", tab);
-        m_tabFade = 0.f;
+        m_tabFade = potato() ? 1.f : 0.f;
+        if (potato() && tab < 4) m_tabs[tab]->setPositionY(LIST_Y);
         for (int t = 0; t < TAB_COUNT; t++) {
             m_tabs[t]->setVisible(t == tab && t < 4);
 #ifdef GEODE_IS_MOBILE
@@ -2789,6 +2806,7 @@ private:
         }
 #ifndef GEODE_IS_MOBILE
         m_tabIndicatorTargetY = H - 50.f - tab * 23.f;
+        if (potato() && m_tabIndicator) m_tabIndicator->setPositionY(m_tabIndicatorTargetY);
 #endif
         if (m_titleLabel) {
             char const* titles[] = {"Effects", "Cocos", "Level", "Player", "Info", useIndonesian() ? "Pengaturan" : "Settings"};
@@ -2823,14 +2841,14 @@ private:
         }
         materializeVisualBlackout();
         bool value = !off(OPTIONS[i].key);
-        Mod::get()->setSavedValue<bool>(OPTIONS[i].key, value);
+        setFlag(OPTIONS[i].key, value);
         m_marks[i]->setVisible(off(OPTIONS[i].key));
         // anak kedua grup switch adalah knob
         float const onKnobX = kMobile ? 10.f : 11.5f;
         float const offKnobX = kMobile ? 1.f : 1.5f;
         if (m_knob) m_knob->setPositionX(onKnobX);
         m_knob = nullptr;
-        if (off(OPTIONS[i].key) && m_marks[i]->getChildrenCount() > 1) {
+        if (!potato() && off(OPTIONS[i].key) && m_marks[i]->getChildrenCount() > 1) {
             m_knob = static_cast<CCNode*>(m_marks[i]->getChildren()->objectAtIndex(1));
             m_knob->setPositionX(offKnobX);
         }
@@ -2878,7 +2896,7 @@ private:
         bool const disable = !allDisabled(tab);
         for (int i = 0; i < static_cast<int>(std::size(OPTIONS)); ++i) {
             if (OPTIONS[i].tab != tab || std::strcmp(OPTIONS[i].key, "visual-blackout") == 0) continue;
-            Mod::get()->setSavedValue<bool>(OPTIONS[i].key, disable);
+            setFlag(OPTIONS[i].key, disable);
             if (m_marks[i]) m_marks[i]->setVisible(disable);
         }
         this->updateAllLabel(tab);
@@ -3023,7 +3041,7 @@ public:
 
     void onLanguage(CCObject*) {
         auto const next = !useIndonesian();
-        Mod::get()->setSavedValue<bool>("ui-language-id", next);
+        setFlag("ui-language-id", next);
         // tombol ini ikut dibangun ulang, jadi tunggu sampai callback-nya selesai
         Ref<FxPopup> self = this;
         geode::queueInMainThread([self] {
@@ -3175,7 +3193,7 @@ public:
             if (m_hoverTimer >= .2f && m_hoverShown != m_hoverCandidate) this->showHoverCard(m_hoverCandidate);
         }
         bool const showing = want && m_hoverShown == m_hoverCandidate;
-        m_tipAlpha = std::clamp(m_tipAlpha + (showing ? dt : -dt) / .12f, 0.f, 1.f);
+        m_tipAlpha = std::clamp(m_tipAlpha + (showing ? dt : -dt) / (potato() ? .001f : .12f), 0.f, 1.f);
         if (m_tipAlpha <= 0.f) {
             m_hoverCard->setVisible(false);
             return;
@@ -3198,7 +3216,7 @@ public:
 
     void applyFade(float alpha) {
         m_alpha = alpha;
-        this->setOpacity(static_cast<GLubyte>(70.f * g_opacity * alpha));
+        this->setOpacity(static_cast<GLubyte>(potato() ? 0.f : 70.f * g_opacity * alpha));
 #ifdef GEODE_IS_MOBILE
         setPopupTreeOpacity(m_mainLayer, static_cast<GLubyte>(255.f * alpha));
 #else
@@ -3214,8 +3232,8 @@ public:
         m_mainLayer->stopAllActions();
         m_animTime = 0.f;
         m_closing = false;
-        m_animating = true;
-        this->applyFade(0.f);
+        m_animating = !potato();
+        this->applyFade(m_animating ? 0.f : 1.f);
         this->refreshScrollbars();
     }
 
@@ -3228,7 +3246,7 @@ public:
     void smoothScroll(float dt) {
 #ifndef GEODE_IS_MOBILE
         int const tab = Mod::get()->getSavedValue<int>("last-tab", 0);
-        if (tab < 0 || tab >= 4 || !m_tabs[tab]) return;
+        if (potato() || tab < 0 || tab >= 4 || !m_tabs[tab]) return;
         auto content = m_tabs[tab]->m_contentLayer;
         float const y = content->getPositionY();
         if (!m_smoothReady[tab]) {
@@ -3311,7 +3329,7 @@ public:
         this->stopAllActions();
         m_mainLayer->stopAllActions();
         // lanjut dari alpha sekarang kalau ditutup saat masih fade in
-        m_animTime = m_animating ? 1.f - m_alpha : 0.f;
+        m_animTime = potato() ? 1.f : m_animating ? 1.f - m_alpha : 0.f;
         m_closing = true;
         m_animating = true;
     }
@@ -3451,7 +3469,7 @@ protected:
 #endif
         m_popupAnimating = true;
         m_popupClosing = true;
-        m_popupAnimTime = 1.f - m_progress;
+        m_popupAnimTime = potato() ? 1.f : 1.f - m_progress;
         this->stopAllActions();
         m_mainLayer->stopAllActions();
     }
@@ -3480,7 +3498,8 @@ public:
         this->stopAllActions();
         m_mainLayer->stopAllActions();
         m_popupTarget = m_mainLayer->getPosition();
-        m_popupAnimTime = 0.f;
+        m_popupAnimTime = potato() ? 1.f : 0.f;
+        if (potato()) m_firstTick = false;
         m_popupAnimating = true;
         m_popupClosing = false;
         m_mainLayer->setScale(.92f * m_popupScale);
@@ -3821,7 +3840,7 @@ public:
         if (index < 0) { this->closeAnimated(); openPlayerPhysicsPopup(); return; }
         if (index >= static_cast<int>(std::size(OPTIONS))) return;
         materializeVisualBlackout();
-        Mod::get()->setSavedValue<bool>(OPTIONS[index].key, !off(OPTIONS[index].key));
+        setFlag(OPTIONS[index].key, !off(OPTIONS[index].key));
         rebuild(m_input->getString());
     }
     void onPhysics(CCObject*) { this->closeAnimated(); openPlayerPhysicsPopup(); }
@@ -4281,9 +4300,9 @@ class AutoPhysicsPopup : public AnimatedPlayerPopup {
         Mod::get()->setSavedValue<std::string>("auto-physics-start", startText);
         Mod::get()->setSavedValue<std::string>("auto-physics-steps", stepsText);
         Mod::get()->setSavedValue<int>("auto-physics-param", m_param);
-        Mod::get()->setSavedValue<bool>("auto-physics-enabled", m_enabled);
+        setFlag("auto-physics-enabled", m_enabled);
         // auto physics jalan lewat Player Physics, jadi ikut dinyalakan
-        if (m_enabled) Mod::get()->setSavedValue<bool>("physics-enabled", true);
+        if (m_enabled) setFlag("physics-enabled", true);
         loadAutoPhysics();
         if (m_enabled && !customPhysicsAllowed())
             m_status->setString(id ? "Tersimpan, tapi dijeda Safe mode" : "Saved, but paused by Safe mode");
@@ -4639,13 +4658,13 @@ public:
 
     void onBackJump(CCObject*) {
         bool const enabled = !Mod::get()->getSavedValue<bool>("physics-back-jump", false);
-        Mod::get()->setSavedValue<bool>("physics-back-jump", enabled);
+        setFlag("physics-back-jump", enabled);
         refreshLabels();
     }
 
     void onSafeMode(CCObject*) {
         bool const enabled = !Mod::get()->getSavedValue<bool>("physics-safe-mode", true);
-        Mod::get()->setSavedValue<bool>("physics-safe-mode", enabled);
+        setFlag("physics-safe-mode", enabled);
         refreshLabels();
         if (enabled && conflictModLoaded()) {
             setStatus("Safe mode ON: custom physics pauses while a conflicting mod is loaded.",
@@ -4661,7 +4680,7 @@ public:
 
     void onYBreak(CCObject*) {
         bool const enabled = !Mod::get()->getSavedValue<bool>("physics-y-break", false);
-        Mod::get()->setSavedValue<bool>("physics-y-break", enabled);
+        setFlag("physics-y-break", enabled);
         refreshLabels();
         if (enabled && conflictModLoaded() && Mod::get()->getSavedValue<bool>("physics-safe-mode", true)) {
             setStatus("Break Y is saved but paused by safe mode.", "Break Y disimpan, tetapi dijeda oleh safe mode.");
@@ -4680,7 +4699,7 @@ public:
         if (enabled) {
             Mod::get()->setSavedValue<std::string>("physics-x-limit", m_xLimitInput->getString());
         }
-        Mod::get()->setSavedValue<bool>("physics-x-break", enabled);
+        setFlag("physics-x-break", enabled);
         refreshLabels();
         if (enabled && conflictModLoaded() && Mod::get()->getSavedValue<bool>("physics-safe-mode", true)) {
             setStatus("Break X limit is saved but paused by safe mode.",
@@ -4717,7 +4736,7 @@ public:
     }
 
     void onPhysicsEnabled(CCObject*) {
-        Mod::get()->setSavedValue<bool>("physics-enabled", !customPhysicsEnabled());
+        setFlag("physics-enabled", !customPhysicsEnabled());
         refreshLabels();
         if (customPhysicsEnabled() && conflictModLoaded() && Mod::get()->getSavedValue<bool>("physics-safe-mode", true)) {
             setStatus("Enabled but paused by safe mode. Turn safe mode OFF to run it.",
@@ -4732,7 +4751,7 @@ public:
     void onApply(CCObject*) {
         float speed = 1.f, jump = 100.f, amount = 12.f, gravity = 1.f;
         if (!saveInputs(speed, jump, amount, gravity)) return;
-        Mod::get()->setSavedValue<bool>("physics-enabled", true);
+        setFlag("physics-enabled", true);
         refreshLabels();
         Mod::get()->setSavedValue<std::string>("physics-speed-text", m_speedInput->getString());
         Mod::get()->setSavedValue<std::string>("physics-jump-text", m_jumpInput->getString());
@@ -4959,7 +4978,7 @@ public:
 
     void onToggle(CCObject*) {
         bool const enabled = !Mod::get()->getSavedValue<bool>("gd-physics-enabled", false);
-        Mod::get()->setSavedValue<bool>("gd-physics-enabled", enabled);
+        setFlag("gd-physics-enabled", enabled);
         refreshEnabled();
         if (m_status) m_status->setString(enabled && !gdPhysicsAllowed()
             ? "Paused by safe mode; turn that guard off in Player Physics to run GD Physics."
@@ -4984,7 +5003,7 @@ public:
         saveOne(m_gravityInput, "gd-physics-gravity-text");
         saveOne(m_jumpInput, "gd-physics-jump-text");
         saveOne(m_verticalInput, "gd-physics-vertical-text");
-        Mod::get()->setSavedValue<bool>("gd-physics-enabled", true);
+        setFlag("gd-physics-enabled", true);
         refreshEnabled();
         if (m_status) m_status->setString(!gdPhysicsAllowed()
             ? "Values saved but paused by safe mode."
@@ -5258,7 +5277,7 @@ public:
         // First press flips gravity; the next restores normal gravity, then Native.
         m_gravityMode = m_gravityMode < 0 ? 1 : m_gravityMode == 1 ? 0 : -1;
         Mod::get()->setSavedValue<int>("gd-live-gravity", m_gravityMode);
-        if (m_gravityMode >= 0) Mod::get()->setSavedValue<bool>("gd-physics-enabled", true);
+        if (m_gravityMode >= 0) setFlag("gd-physics-enabled", true);
         if (gdPhysicsAllowed()) {
             for (auto player : players()) {
                 if (m_gravityMode >= 0 && player->m_isUpsideDown != (m_gravityMode == 1))
@@ -5352,9 +5371,9 @@ public:
         }
         Mod::get()->setSavedValue<double>("gd-live-speed", speed);
         Mod::get()->setSavedValue<double>("gd-live-rotation", rotation);
-        Mod::get()->setSavedValue<bool>("gd-live-speed-lock", true);
-        Mod::get()->setSavedValue<bool>("gd-live-rotation-lock", true);
-        Mod::get()->setSavedValue<bool>("gd-physics-enabled", true);
+        setFlag("gd-live-speed-lock", true);
+        setFlag("gd-live-rotation-lock", true);
+        setFlag("gd-physics-enabled", true);
         for (auto player : selected) {
             player->setRotation(static_cast<float>(rotation));
             player->m_playerSpeed = static_cast<float>(speed);
@@ -5366,18 +5385,18 @@ public:
 
     void onSpeedLock(CCObject*) {
         bool const lock = !Mod::get()->getSavedValue<bool>("gd-live-speed-lock", false);
-        Mod::get()->setSavedValue<bool>("gd-live-speed-lock", lock);
+        setFlag("gd-live-speed-lock", lock);
         if (lock) {
             double speed = 0;
             if (!parse(m_speed, speed) || speed < 0.0) {
-                Mod::get()->setSavedValue<bool>("gd-live-speed-lock", false);
+                setFlag("gd-live-speed-lock", false);
                 setStatus("Enter a valid speed before enabling the lock.",
                     "Masukkan speed valid sebelum menyalakan lock.");
                 refreshLabels();
                 return;
             }
             Mod::get()->setSavedValue<double>("gd-live-speed", speed);
-            Mod::get()->setSavedValue<bool>("gd-physics-enabled", true);
+            setFlag("gd-physics-enabled", true);
         }
         refreshLabels();
         if (lock && !gdPhysicsAllowed() && conflictModLoaded() &&
@@ -5389,18 +5408,18 @@ public:
 
     void onRotationLock(CCObject*) {
         bool const lock = !Mod::get()->getSavedValue<bool>("gd-live-rotation-lock", false);
-        Mod::get()->setSavedValue<bool>("gd-live-rotation-lock", lock);
+        setFlag("gd-live-rotation-lock", lock);
         if (lock) {
             double rotation = 0;
             if (!parse(m_rotation, rotation)) {
-                Mod::get()->setSavedValue<bool>("gd-live-rotation-lock", false);
+                setFlag("gd-live-rotation-lock", false);
                 setStatus("Enter a valid rotation before enabling the lock.",
                     "Masukkan rotasi valid sebelum menyalakan lock.");
                 refreshLabels();
                 return;
             }
             Mod::get()->setSavedValue<double>("gd-live-rotation", rotation);
-            Mod::get()->setSavedValue<bool>("gd-physics-enabled", true);
+            setFlag("gd-physics-enabled", true);
         }
         refreshLabels();
         if (lock && !gdPhysicsAllowed() && conflictModLoaded() &&
@@ -6960,7 +6979,8 @@ private:
             this->addChild(m_glass, 0);
             this->reorderChild(m_mainLayer, 1);
         }
-        m_mainLayer->setScale(.86f);
+        if (potato()) m_openTime = 1.f;
+        m_mainLayer->setScale(potato() ? .92f : .86f);
         if (m_glass) m_glass->follow(0.f);
         registerCustomMenuTree(this);
         refreshModeLabels();
@@ -7043,7 +7063,7 @@ public:
         int const index = static_cast<CCNode*>(sender)->getTag();
         if (index < 0 || index >= 3) return;
         auto const key = modeKey(index);
-        Mod::get()->setSavedValue<bool>(key, !modeEnabled(key));
+        setFlag(key, !modeEnabled(key));
         refreshModeLabels();
         if (index == 1 && m_page == Guided) renderGuide();
     }
@@ -9606,7 +9626,7 @@ class $modify(FxGuiClock, CCDirector) {
             moved = pos.x != lastPlayer.x || pos.y != lastPlayer.y;
             lastPlayer = pos;
         }
-        bool const align = sinceAlign >= .1f;
+        bool const align = sinceAlign >= .25f;
         if (align) sinceAlign = 0.f;
 
         if (auto scene = this->getRunningScene(); scene && scene->getChildren()) {
