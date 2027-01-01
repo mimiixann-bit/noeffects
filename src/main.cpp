@@ -1110,6 +1110,9 @@ static constexpr bool kMobile = true;
 static constexpr bool kMobile = false;
 #endif
 
+// di dalam level: tanpa animasi & blur, karena frame advance membekukan scheduler
+static bool inGame() { return PlayLayer::get() != nullptr; }
+
 // true = frosted glass (blur sekali saat dibuka), false = transparan tanpa blur
 static bool frostedEnabled() {
     return Mod::get()->getSavedValue<bool>("ui-frosted", true);
@@ -1463,7 +1466,7 @@ public:
     // dipanggil sebelum popup masuk scene, supaya popup tidak ikut ter-blur.
     // Blur hanya dihitung SEKALI di sini; tidak ada render ulang per frame.
     static GlassBackdrop* create(CCNode* panel) {
-        if (!frostedEnabled()) return nullptr;
+        if (!frostedEnabled() || inGame()) return nullptr;
         GlassCapture capture;
         if (!panel || !capture.init() || !capture.render()) return nullptr;
         auto image = blurSample(capture.a, CCDirector::get()->getWinSize().width);
@@ -1564,7 +1567,7 @@ static void uiWindow(CCNode* parent, float w, float h, float side) {
     auto glow = uiBox(w + 3.f, h + 3.f, g_theme.accent, faded(24));
     glow->setScaleMultiplier(.32f);
     uiPut(parent, glow, -1.5f, -1.5f, -5);
-    auto body = uiBox(w, h, g_theme.bg, faded(frostedEnabled() ? 160 : 190));
+    auto body = uiBox(w, h, g_theme.bg, inGame() ? 235 : faded(frostedEnabled() ? 160 : 190));
     body->setScaleMultiplier(.3f);
     uiPut(parent, body, 0.f, 0.f, -4);
     if (side < 8.f) return;
@@ -1572,7 +1575,7 @@ static void uiWindow(CCNode* parent, float w, float h, float side) {
     uiPut(parent, bar, 4.f, 4.f, -3);
 #else
     // kaca asap: satu tint gelap netral di atas blur
-    auto body = uiBox(w, h, {18, 20, 26}, static_cast<GLubyte>(frostedEnabled() ? 75 + 65 * g_opacity : 90 + 120 * g_opacity));
+    auto body = uiBox(w, h, {18, 20, 26}, static_cast<GLubyte>(inGame() ? 235.f : frostedEnabled() ? 75 + 65 * g_opacity : 90 + 120 * g_opacity));
     body->setScaleMultiplier(.22f);
     uiPut(parent, body, 0.f, 0.f, -5);
     uiGlassBorder(parent, w, h, 70, 24, -2);
@@ -2721,7 +2724,8 @@ class FxPopup : public Popup {
         m_tipAlpha = 0.f;
         if (m_hoverCard) m_hoverCard->setVisible(false);
         Mod::get()->setSavedValue<int>("last-tab", tab);
-        m_tabFade = 0.f;
+        m_tabFade = inGame() ? 1.f : 0.f;
+        if (inGame() && tab < 4) m_tabs[tab]->setPositionY(LIST_Y);
         for (int t = 0; t < TAB_COUNT; t++) {
             m_tabs[t]->setVisible(t == tab && t < 4);
 #ifdef GEODE_IS_MOBILE
@@ -2734,6 +2738,7 @@ class FxPopup : public Popup {
         }
 #ifndef GEODE_IS_MOBILE
         m_tabIndicatorTargetY = H - 50.f - tab * 23.f;
+        if (inGame() && m_tabIndicator) m_tabIndicator->setPositionY(m_tabIndicatorTargetY);
 #endif
         if (m_titleLabel) {
             char const* titles[] = {"Effects", "Cocos", "Level", "Player", "Info", useIndonesian() ? "Pengaturan" : "Settings"};
@@ -2774,7 +2779,7 @@ class FxPopup : public Popup {
         float const offKnobX = kMobile ? 1.f : 1.5f;
         if (m_knob) m_knob->setPositionX(onKnobX);
         m_knob = nullptr;
-        if (off(OPTIONS[i].key) && m_marks[i]->getChildrenCount() > 1) {
+        if (!inGame() && off(OPTIONS[i].key) && m_marks[i]->getChildrenCount() > 1) {
             m_knob = static_cast<CCNode*>(m_marks[i]->getChildren()->objectAtIndex(1));
             m_knob->setPositionX(offKnobX);
         }
@@ -3158,8 +3163,9 @@ public:
         m_mainLayer->stopAllActions();
         m_animTime = 0.f;
         m_closing = false;
-        m_animating = true;
-        this->applyFade(0.f);
+        m_animating = !inGame();
+        this->applyFade(m_animating ? 0.f : 1.f);
+        this->refreshScrollbars();
     }
 
     void update(float dt) override {
@@ -3221,6 +3227,14 @@ public:
         if (m_closing) return;
         this->stopAllActions();
         m_mainLayer->stopAllActions();
+        if (inGame()) {
+            m_closing = true;
+            // tunda pelepasan sampai callback tombol selesai
+            this->retain();
+            this->autorelease();
+            this->removeFromParentAndCleanup(true);
+            return;
+        }
         // lanjut dari alpha sekarang kalau ditutup saat masih fade in
         m_animTime = m_animating ? 1.f - m_alpha : 0.f;
         m_closing = true;
@@ -3354,6 +3368,13 @@ class AnimatedPlayerPopup : public Popup {
 protected:
     void closeAnimated() {
         if (m_popupClosing) return;
+        if (inGame()) {
+            m_popupClosing = true;
+            this->retain();
+            this->autorelease();
+            this->removeFromParentAndCleanup(true);
+            return;
+        }
 #ifndef GEODE_IS_MOBILE
         m_animOpacityCache.rebuild(m_mainLayer);
 #endif
@@ -3401,6 +3422,18 @@ public:
 #endif
         if (m_bgSprite) m_bgSprite->setOpacity(0);
         m_mainLayer->setPosition({m_popupTarget.x, m_popupTarget.y + 12.f});
+        if (inGame()) {
+            m_popupAnimating = false;
+            m_progress = 1.f;
+            m_mainLayer->setScale(m_popupScale);
+            m_mainLayer->setPosition(m_popupTarget);
+#ifdef GEODE_IS_MOBILE
+            setPopupTreeOpacity(m_mainLayer, 255);
+#else
+            m_animOpacityCache.apply(1.f);
+#endif
+            if (m_bgSprite) m_bgSprite->setOpacity(255);
+        }
         this->scheduleUpdate();
     }
 
