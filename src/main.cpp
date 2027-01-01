@@ -1685,6 +1685,7 @@ class FxPopup : public Popup {
     float m_tipAlpha = 0.f;
     float m_alpha = 0.f;
 
+    int m_pickDragBar = -1; // 0 = Hue, 1 = Sat, 2 = Val
 #ifndef GEODE_IS_MOBILE
     FastOpacityCache m_mainOpacityCache;
     FastOpacityCache m_tabOpacityCache;
@@ -1698,7 +1699,6 @@ class FxPopup : public Popup {
     float m_pickH = 0.f;
     float m_pickS = 0.f;
     float m_pickV = 100.f;
-    int m_pickDragBar = -1; // 0 = Hue, 1 = Sat, 2 = Val
     CCNode* m_pickerCard = nullptr;
     CCLayerGradient* m_satGrad = nullptr;
     CCLayerGradient* m_valGrad = nullptr;
