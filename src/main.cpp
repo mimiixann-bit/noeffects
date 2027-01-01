@@ -7541,10 +7541,8 @@ static void toggleMenu() {
 
 // tombol pembuka: gaya tombol bulat Geometry Dash agar serasi dengan ikon kiri/kanan
 static void addUtilsButton(CCNode* layer, char const* menuId, CCObject* target, SEL_MenuHandler handler) {
-    CCSprite* gearIcon = CCSprite::createWithSpriteFrameName("GJ_optionsBtn02_001.png");
-    if (!gearIcon || gearIcon->getContentSize().width <= 0.f) {
-        gearIcon = CCSprite::create("utils-button.png"_spr);
-    }
+    // logo sendiri; lingkaran hijaunya tetap ikut texture pack
+    CCSprite* gearIcon = CCSprite::create("utils-logo.png"_spr);
 
     CCNode* face = nullptr;
     if (gearIcon && gearIcon->getContentSize().width > 0.f) {
@@ -7554,7 +7552,7 @@ static void addUtilsButton(CCNode* layer, char const* menuId, CCObject* target, 
             // sedikit perkecil ikon gear di dalam lingkaran agar proporsional seperti tombol GD lainnya
             float const maxDim = std::max(gearIcon->getContentSize().width, gearIcon->getContentSize().height);
             if (maxDim > 0.f) {
-                float const targetIconSize = circle->getContentSize().width * 0.56f;
+                float const targetIconSize = circle->getContentSize().width * 0.62f;
                 gearIcon->setScale(targetIconSize / maxDim);
             }
             face = circle;
@@ -7692,7 +7690,7 @@ class $modify(FxMenuLayer, MenuLayer) {
 
     bool init() {
         if (!MenuLayer::init()) return false;
-        addUtilsButton(this, "right-side-menu", this, menu_selector(FxMenuLayer::onUtils));
+        addUtilsButton(this, "bottom-menu", this, menu_selector(FxMenuLayer::onUtils));
         return true;
     }
     void onUtils(CCObject*) { toggleMenu(); }

@@ -7,11 +7,11 @@
   },
   "id": "myname.no-effects",
   "name": "Fuckyorname Utils",
-  "version": "v1.70.1",
+  "version": "v1.71.0",
   "developer": "myname",
   "description": "300 visual controls plus live player controls and runtime orb spawning in GD Physics.",
   "resources": {
-    "sprites": ["resources/utils-button.png", "resources/ui-square.png"]
+    "sprites": ["resources/utils-button.png", "resources/ui-square.png", "resources/utils-logo.png"]
   },
   "settings": {
     "open-menu": {
