@@ -1952,7 +1952,7 @@ private:
         uiText(m_mainLayer, "Fuckyorname", brandX, H - 14.f, 10.f, 0.f, 90.f, g_theme.accent);
 #else
         uiText(m_mainLayer, "Fuckyorname", SIDE / 2.f + 2.f, H - 15.f, 9.f, .5f, SIDE - 16.f, g_theme.accent);
-        uiText(m_mainLayer, "UTILS v1.73.1", SIDE / 2.f + 2.f, H - 24.5f, 4.8f, .5f, 50.f, WHITE);
+        uiText(m_mainLayer, "UTILS v1.73.2", SIDE / 2.f + 2.f, H - 24.5f, 4.8f, .5f, 50.f, WHITE);
         uiLine(m_mainLayer, 12.f, H - 35.f, SIDE - 20.f, 0.6f);
 #endif
         m_titleLabel = uiText(m_mainLayer, "", 12.f, H - 25.f, 6.f);
@@ -9465,6 +9465,48 @@ class $modify(EffectGameObject) {
 #include <Geode/modify/CCDirector.hpp>
 #include <chrono>
 
+// kumpulkan posisi semua tombol yang terlihat di kolom paling kanan
+static void collectRightButtons(CCNode* node, CCNode* ignore, float minX, std::vector<CCPoint>& out) {
+    if (!node || node == ignore || !node->isVisible()) return;
+    if (typeinfo_cast<CCMenuItem*>(node) && node->getParent()) {
+        auto const pos = node->getParent()->convertToWorldSpace(node->getPosition());
+        if (pos.x >= minX) out.push_back(pos);
+    }
+    if (auto children = node->getChildren()) {
+        for (unsigned int i = 0; i < children->count(); ++i)
+            collectRightButtons(static_cast<CCNode*>(children->objectAtIndex(i)), ignore, minX, out);
+    }
+}
+
+// taruh FY tepat di bawah tombol terakhir kolom kanan, termasuk tombol dari mod lain
+static void alignPauseButton(CCNode* pause) {
+    auto button = pause->getChildByIDRecursive("utils-button"_spr);
+    if (!button || !button->getParent()) return;
+    auto const win = CCDirector::get()->getWinSize();
+    std::vector<CCPoint> found;
+    collectRightButtons(pause, button, win.width * .85f, found);
+    if (found.empty()) return;
+
+    // tombol paling bawah menentukan kolomnya
+    auto lowest = *std::min_element(found.begin(), found.end(),
+        [](CCPoint const& a, CCPoint const& b) { return a.y < b.y; });
+    std::vector<float> ys;
+    for (auto const& p : found) if (std::abs(p.x - lowest.x) < 12.f) ys.push_back(p.y);
+    std::sort(ys.begin(), ys.end());
+    std::vector<float> gaps;
+    for (size_t i = 1; i < ys.size(); ++i) if (ys[i] - ys[i - 1] > 10.f) gaps.push_back(ys[i] - ys[i - 1]);
+    float gap = 34.f;
+    if (!gaps.empty()) {
+        std::sort(gaps.begin(), gaps.end());
+        gap = gaps[gaps.size() / 2];
+    }
+
+    // kalau sudah tidak muat di bawah, taruh di atas tombol teratas
+    float y = lowest.y - gap;
+    if (y < 18.f) y = ys.back() + gap;
+    button->setPosition(button->getParent()->convertToNodeSpace({lowest.x, y}));
+}
+
 class $modify(FxGuiClock, CCDirector) {
     void drawScene() {
         using Clock = std::chrono::steady_clock;
@@ -9504,6 +9546,11 @@ class $modify(FxGuiClock, CCDirector) {
                     if (glass) glass->refresh(node);
                 }
                 node->update(dt);
+            }
+            // dicek tiap frame karena mod lain bisa menambah tombol belakangan
+            for (unsigned int i = 0; i < scene->getChildrenCount(); ++i) {
+                if (auto pause = typeinfo_cast<PauseLayer*>(scene->getChildren()->objectAtIndex(i)))
+                    alignPauseButton(pause);
             }
         }
         CCDirector::drawScene();
