@@ -1110,8 +1110,6 @@ static constexpr bool kMobile = true;
 static constexpr bool kMobile = false;
 #endif
 
-// di dalam level: tanpa animasi & blur, karena frame advance membekukan scheduler
-static bool inGame() { return PlayLayer::get() != nullptr; }
 
 // true = frosted glass (blur sekali saat dibuka), false = transparan tanpa blur
 static bool frostedEnabled() {
@@ -1464,9 +1462,9 @@ class GlassBackdrop : public CCNode {
 
 public:
     // dipanggil sebelum popup masuk scene, supaya popup tidak ikut ter-blur.
-    // Blur hanya dihitung SEKALI di sini; tidak ada render ulang per frame.
+    // Di dalam level, blur dihitung ulang lewat refresh() saat gameplay bergerak.
     static GlassBackdrop* create(CCNode* panel) {
-        if (!frostedEnabled() || inGame()) return nullptr;
+        if (!frostedEnabled()) return nullptr;
         GlassCapture capture;
         if (!panel || !capture.init() || !capture.render()) return nullptr;
         auto image = blurSample(capture.a, CCDirector::get()->getWinSize().width);
@@ -1487,6 +1485,13 @@ public:
         ret->addChild(clip);
         ret->follow(0.f);
         return ret;
+    }
+
+    // popup disembunyikan sebentar supaya tidak ikut ter-blur
+    void refresh(CCNode* popup) {
+        popup->setVisible(false);
+        m_capture.render();
+        popup->setVisible(true);
     }
 
     void follow(float alpha) {
@@ -1567,7 +1572,7 @@ static void uiWindow(CCNode* parent, float w, float h, float side) {
     auto glow = uiBox(w + 3.f, h + 3.f, g_theme.accent, faded(24));
     glow->setScaleMultiplier(.32f);
     uiPut(parent, glow, -1.5f, -1.5f, -5);
-    auto body = uiBox(w, h, g_theme.bg, inGame() ? 235 : faded(frostedEnabled() ? 160 : 190));
+    auto body = uiBox(w, h, g_theme.bg, faded(frostedEnabled() ? 160 : 190));
     body->setScaleMultiplier(.3f);
     uiPut(parent, body, 0.f, 0.f, -4);
     if (side < 8.f) return;
@@ -1575,7 +1580,7 @@ static void uiWindow(CCNode* parent, float w, float h, float side) {
     uiPut(parent, bar, 4.f, 4.f, -3);
 #else
     // kaca asap: satu tint gelap netral di atas blur
-    auto body = uiBox(w, h, {18, 20, 26}, static_cast<GLubyte>(inGame() ? 235.f : frostedEnabled() ? 75 + 65 * g_opacity : 90 + 120 * g_opacity));
+    auto body = uiBox(w, h, {18, 20, 26}, static_cast<GLubyte>(frostedEnabled() ? 75 + 65 * g_opacity : 90 + 120 * g_opacity));
     body->setScaleMultiplier(.22f);
     uiPut(parent, body, 0.f, 0.f, -5);
     uiGlassBorder(parent, w, h, 70, 24, -2);
@@ -1625,6 +1630,9 @@ static CCTextInputNode* uiInput(CCNode* parent, float x, float y, float w, char 
 static void toggleMenu();
 
 class FxPopup : public Popup {
+public:
+    GlassBackdrop* glass() const { return m_glass; }
+private:
     static constexpr float W = kMobile ? 390.f : 460.f;
     static constexpr float H = kMobile ? 250.f : 286.f;
     static constexpr float SIDE = kMobile ? 0.f : 96.f;
@@ -1944,7 +1952,7 @@ class FxPopup : public Popup {
         uiText(m_mainLayer, "Fuckyorname", brandX, H - 14.f, 10.f, 0.f, 90.f, g_theme.accent);
 #else
         uiText(m_mainLayer, "Fuckyorname", SIDE / 2.f + 2.f, H - 15.f, 9.f, .5f, SIDE - 16.f, g_theme.accent);
-        uiText(m_mainLayer, "UTILS v1.61", SIDE / 2.f + 2.f, H - 24.5f, 4.8f, .5f, 50.f, WHITE);
+        uiText(m_mainLayer, "UTILS v1.73.1", SIDE / 2.f + 2.f, H - 24.5f, 4.8f, .5f, 50.f, WHITE);
         uiLine(m_mainLayer, 12.f, H - 35.f, SIDE - 20.f, 0.6f);
 #endif
         m_titleLabel = uiText(m_mainLayer, "", 12.f, H - 25.f, 6.f);
@@ -2201,7 +2209,6 @@ class FxPopup : public Popup {
 #ifndef GEODE_IS_MOBILE
         m_mainOpacityCache.rebuild(m_mainLayer);
 #endif
-        this->scheduleUpdate();
         return true;
     }
 
@@ -2724,8 +2731,7 @@ class FxPopup : public Popup {
         m_tipAlpha = 0.f;
         if (m_hoverCard) m_hoverCard->setVisible(false);
         Mod::get()->setSavedValue<int>("last-tab", tab);
-        m_tabFade = inGame() ? 1.f : 0.f;
-        if (inGame() && tab < 4) m_tabs[tab]->setPositionY(LIST_Y);
+        m_tabFade = 0.f;
         for (int t = 0; t < TAB_COUNT; t++) {
             m_tabs[t]->setVisible(t == tab && t < 4);
 #ifdef GEODE_IS_MOBILE
@@ -2738,7 +2744,6 @@ class FxPopup : public Popup {
         }
 #ifndef GEODE_IS_MOBILE
         m_tabIndicatorTargetY = H - 50.f - tab * 23.f;
-        if (inGame() && m_tabIndicator) m_tabIndicator->setPositionY(m_tabIndicatorTargetY);
 #endif
         if (m_titleLabel) {
             char const* titles[] = {"Effects", "Cocos", "Level", "Player", "Info", useIndonesian() ? "Pengaturan" : "Settings"};
@@ -2779,7 +2784,7 @@ class FxPopup : public Popup {
         float const offKnobX = kMobile ? 1.f : 1.5f;
         if (m_knob) m_knob->setPositionX(onKnobX);
         m_knob = nullptr;
-        if (!inGame() && off(OPTIONS[i].key) && m_marks[i]->getChildrenCount() > 1) {
+        if (off(OPTIONS[i].key) && m_marks[i]->getChildrenCount() > 1) {
             m_knob = static_cast<CCNode*>(m_marks[i]->getChildren()->objectAtIndex(1));
             m_knob->setPositionX(offKnobX);
         }
@@ -3163,8 +3168,8 @@ public:
         m_mainLayer->stopAllActions();
         m_animTime = 0.f;
         m_closing = false;
-        m_animating = !inGame();
-        this->applyFade(m_animating ? 0.f : 1.f);
+        m_animating = true;
+        this->applyFade(0.f);
         this->refreshScrollbars();
     }
 
@@ -3227,14 +3232,6 @@ public:
         if (m_closing) return;
         this->stopAllActions();
         m_mainLayer->stopAllActions();
-        if (inGame()) {
-            m_closing = true;
-            // tunda pelepasan sampai callback tombol selesai
-            this->retain();
-            this->autorelease();
-            this->removeFromParentAndCleanup(true);
-            return;
-        }
         // lanjut dari alpha sekarang kalau ditutup saat masih fade in
         m_animTime = m_animating ? 1.f - m_alpha : 0.f;
         m_closing = true;
@@ -3354,6 +3351,9 @@ static void setPopupTreeOpacity(CCNode* node, GLubyte opacity) {
 }
 
 class AnimatedPlayerPopup : public Popup {
+public:
+    GlassBackdrop* glass() const { return m_glass; }
+private:
     float m_popupAnimTime = 0.f;
     bool m_popupAnimating = false;
     bool m_popupClosing = false;
@@ -3368,13 +3368,6 @@ class AnimatedPlayerPopup : public Popup {
 protected:
     void closeAnimated() {
         if (m_popupClosing) return;
-        if (inGame()) {
-            m_popupClosing = true;
-            this->retain();
-            this->autorelease();
-            this->removeFromParentAndCleanup(true);
-            return;
-        }
 #ifndef GEODE_IS_MOBILE
         m_animOpacityCache.rebuild(m_mainLayer);
 #endif
@@ -3383,7 +3376,6 @@ protected:
         m_popupAnimTime = 1.f - m_progress;
         this->stopAllActions();
         m_mainLayer->stopAllActions();
-        this->scheduleUpdate();
     }
 
 public:
@@ -3422,19 +3414,6 @@ public:
 #endif
         if (m_bgSprite) m_bgSprite->setOpacity(0);
         m_mainLayer->setPosition({m_popupTarget.x, m_popupTarget.y + 12.f});
-        if (inGame()) {
-            m_popupAnimating = false;
-            m_progress = 1.f;
-            m_mainLayer->setScale(m_popupScale);
-            m_mainLayer->setPosition(m_popupTarget);
-#ifdef GEODE_IS_MOBILE
-            setPopupTreeOpacity(m_mainLayer, 255);
-#else
-            m_animOpacityCache.apply(1.f);
-#endif
-            if (m_bgSprite) m_bgSprite->setOpacity(255);
-        }
-        this->scheduleUpdate();
     }
 
     void update(float dt) override {
@@ -6108,6 +6087,9 @@ class $modify(FarEndPlay, PlayLayer) {
 };
 
 class EditorPopup : public Popup {
+public:
+    GlassBackdrop* glass() const { return m_glass; }
+private:
     GlassBackdrop* m_glass = nullptr;
     float m_openTime = 0.f;
     static constexpr float W = 280.f;
@@ -6900,7 +6882,6 @@ class EditorPopup : public Popup {
         }
         m_mainLayer->setScale(.86f);
         if (m_glass) m_glass->follow(0.f);
-        this->scheduleUpdate();
         registerCustomMenuTree(this);
         refreshModeLabels();
         return true;
@@ -7574,29 +7555,41 @@ static void toggleMenu() {
 
 // tombol pembuka: gaya tombol bulat Geometry Dash agar serasi dengan ikon kiri/kanan
 static void addUtilsButton(CCNode* layer, char const* menuId, CCObject* target, SEL_MenuHandler handler) {
-    // logo sendiri; lingkaran hijaunya tetap ikut texture pack
-    CCSprite* gearIcon = CCSprite::create("utils-logo.png"_spr);
-
-    CCNode* face = nullptr;
-    if (gearIcon && gearIcon->getContentSize().width > 0.f) {
-        auto circle = geode::CircleButtonSprite::create(
-            gearIcon, geode::CircleBaseColor::Green, geode::CircleBaseSize::Small);
-        if (circle) {
-            // sedikit perkecil ikon gear di dalam lingkaran agar proporsional seperti tombol GD lainnya
-            float const maxDim = std::max(gearIcon->getContentSize().width, gearIcon->getContentSize().height);
-            if (maxDim > 0.f) {
-                float const targetIconSize = circle->getContentSize().width * 0.62f;
-                gearIcon->setScale(targetIconSize / maxDim);
+    // samakan ukuran dengan tombol lain di menu yang sama (median)
+    float size = 32.f;
+    if (auto menu = layer->getChildByID(menuId)) {
+        std::vector<float> sizes;
+        if (auto children = menu->getChildren()) {
+            for (unsigned int i = 0; i < children->count(); ++i) {
+                auto child = static_cast<CCNode*>(children->objectAtIndex(i));
+                if (!child->isVisible()) continue;
+                auto const s = child->getScaledContentSize();
+                if (s.width > 0.f && s.height > 0.f) sizes.push_back(std::max(s.width, s.height));
             }
-            face = circle;
+        }
+        if (!sizes.empty()) {
+            std::sort(sizes.begin(), sizes.end());
+            size = std::clamp(sizes[sizes.size() / 2], 24.f, 50.f);
         }
     }
-    if (!face) {
-        constexpr float SIZE = 34.f;
-        auto fallback = CCNode::create();
-        fallback->setContentSize({SIZE, SIZE});
-        uiPut(fallback, uiRound(SIZE, SIZE, {94, 234, 212}), 0.f, 0.f);
-        face = fallback;
+
+    // alas bulat bawaan GD, supaya ikut warna texture pack
+    auto face = CCNode::create();
+    face->setContentSize({size, size});
+    auto base = CCSprite::createWithSpriteFrameName("GJ_plainBtn_001.png");
+    if (base) {
+        auto const s = base->getContentSize();
+        base->setScale(size / std::max(s.width, s.height));
+        uiPut(face, base, size / 2.f, size / 2.f);
+    } else {
+        uiPut(face, uiRound(size, size, {94, 234, 212}), 0.f, 0.f);
+    }
+    if (auto logo = CCSprite::create("utils-logo.png"_spr)) {
+        auto const s = logo->getContentSize();
+        if (s.width > 0.f) {
+            logo->setScale(size * .62f / std::max(s.width, s.height));
+            uiPut(face, logo, size / 2.f, size / 2.f, 1);
+        }
     }
 
     auto item = CCMenuItemSpriteExtra::create(face, target, handler);
@@ -9465,3 +9458,54 @@ class $modify(EffectGameObject) {
     }
 };
 
+
+// ===== Animasi GUI tetap jalan saat frame advance =====
+// Frame advance membekukan CCScheduler, tetapi layar tetap digambar.
+// Jadi popup mod ini digerakkan dari drawScene memakai jam asli.
+#include <Geode/modify/CCDirector.hpp>
+#include <chrono>
+
+class $modify(FxGuiClock, CCDirector) {
+    void drawScene() {
+        using Clock = std::chrono::steady_clock;
+        static auto last = Clock::now();
+        static float sinceBlur = 0.f;
+        static CCPoint lastPlayer = {0.f, 0.f};
+
+        auto const now = Clock::now();
+        float const dt = std::min(.05f, std::chrono::duration<float>(now - last).count());
+        last = now;
+        sinceBlur += dt;
+
+        bool moved = false;
+        if (auto play = PlayLayer::get(); play && play->m_player1 && sinceBlur >= 1.f / 30.f) {
+            auto const pos = play->m_player1->getPosition();
+            moved = pos.x != lastPlayer.x || pos.y != lastPlayer.y;
+            lastPlayer = pos;
+        }
+        if (moved) sinceBlur = 0.f;
+
+        if (auto scene = this->getRunningScene(); scene && scene->getChildren()) {
+            // salin dulu: update() bisa menutup popup dan mengubah daftar anak
+            std::vector<Ref<CCNode>> popups;
+            for (unsigned int i = 0; i < scene->getChildrenCount(); ++i) {
+                auto node = static_cast<CCNode*>(scene->getChildren()->objectAtIndex(i));
+                if (dynamic_cast<FxPopup*>(node) || dynamic_cast<AnimatedPlayerPopup*>(node) ||
+                    dynamic_cast<EditorPopup*>(node)) popups.emplace_back(node);
+            }
+            for (auto const& ref : popups) {
+                CCNode* node = ref.data();
+                if (!node->getParent()) continue;
+                if (moved) {
+                    GlassBackdrop* glass = nullptr;
+                    if (auto p = dynamic_cast<FxPopup*>(node)) glass = p->glass();
+                    else if (auto p = dynamic_cast<AnimatedPlayerPopup*>(node)) glass = p->glass();
+                    else if (auto p = dynamic_cast<EditorPopup*>(node)) glass = p->glass();
+                    if (glass) glass->refresh(node);
+                }
+                node->update(dt);
+            }
+        }
+        CCDirector::drawScene();
+    }
+};
